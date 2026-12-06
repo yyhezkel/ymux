@@ -7541,6 +7541,7 @@ body.ymux-dragging .pane-conn {
 }
 .sessions-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 18px 18px; }
 .sessions-empty { color: var(--w-text-dim); font-size: 13px; padding: 24px 4px; }
+.sessions-scope { display: flex; align-items: center; gap: 12px; padding: 4px 0 8px; }
 .sessions-table th, .sessions-table td { padding: 6px 10px 6px 0; vertical-align: top; }
 .sessions-table thead th { position: sticky; top: 0; background: var(--w-surface); z-index: 1; }
 .sessions-table td.sessions-col-summary, .sessions-table th.sessions-col-summary {

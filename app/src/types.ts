@@ -165,7 +165,8 @@ export interface TmuxSessionInfo {
   /** Phase 90: the cwd recorded in `session-owners.json` when ymux claimed
    *  this session, whichever workspace did. A grouping key for the
    *  active-sessions overview (zellij rows have no live `cwd`); a claim-time
-   *  snapshot, so it can be stale. Feeds no scope verdict. */
+   *  snapshot, so it can be stale. Feeds no backend verdict; the overview's
+   *  "This folder" view uses it only for a row with no live `cwd`. */
   owner_cwd?: string;
 }
 

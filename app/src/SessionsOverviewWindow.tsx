@@ -3,7 +3,8 @@ import { backend } from "./backend";
 import type { KillSessionOutcome, SessionSummary, TmuxSessionInfo } from "./types";
 import { sessionDisplay } from "./paneTitle";
 import { currentLanguage, t } from "./i18n";
-import { IconClose, IconRefresh } from "./icons";
+import { IconClose, IconFolder, IconRefresh, IconTerminal } from "./icons";
+import { pathKey } from "./diffModel";
 import { createLogger } from "./logger";
 import { overviewVerdict, type OverviewVerdict, type QueueRow, type QueueStatus } from "./queueModel";
 
@@ -63,7 +64,22 @@ interface Props {
   onKill: (name: string) => Promise<KillSessionOutcome | null>;
   /** Throws with the backend's message on failure. */
   onRename: (oldName: string, newName: string) => Promise<void>;
+  /** The folder this dialog was opened from (the header's cwd). Undefined on
+   *  a machine header: then there is no folder view and no toggle. */
+  scopePath?: string;
+  /** `tmux_session` of every session row under that header. Those sessions
+   *  are claimed by CHILD screens, so `owned` alone misses them. */
+  scopeSessionNames: string[];
 }
+
+type Scope = "folder" | "server";
+
+/** `path` is `root` or below it. Same normalization as the Diff pane. */
+const isWithin = (path: string, root: string): boolean => {
+  const a = pathKey(path);
+  const r = pathKey(root);
+  return a === r || a.startsWith(r.endsWith("/") ? r : `${r}/`);
+};
 
 type Group = { key: string | null; title: string; rows: TmuxSessionInfo[] };
 
@@ -101,6 +117,20 @@ export function SessionsOverviewWindow(p: Props) {
   // Which rows the next "Summarize selected" covers, and which are in flight.
   const [selected, setSelected] = createSignal<Set<string>>(new Set<string>());
   const [inFlight, setInFlight] = createSignal<Set<string>>(new Set<string>());
+  // "This folder" vs "Whole server". The backend annotates every row against
+  // the header's cwd and never filters, so the toggle is a client-side view.
+  const [scope, setScope] = createSignal<Scope>("server");
+  const inFolder = (s: TmuxSessionInfo): boolean => {
+    const root = p.scopePath;
+    if (!root) return true;
+    if (s.owned || s.in_cwd || p.scopeSessionNames.includes(s.name)) return true;
+    // zellij reports no live cwd: the cwd recorded at claim time is the
+    // only signal left. A live cwd outside the folder wins over it.
+    return s.cwd == null && !!s.owner_cwd && isWithin(s.owner_cwd, root);
+  };
+  const visibleRows = createMemo(() =>
+    p.scopePath && scope() === "folder" ? rows().filter(inFolder) : rows(),
+  );
   const verdicts = createMemo(() => {
     const out = new Map<string, OverviewVerdict>();
     for (const s of rows()) out.set(s.name, overviewVerdict(s.exited ? undefined : s.pane_ids, p.paneRows));
@@ -173,7 +203,7 @@ export function SessionsOverviewWindow(p: Props) {
       }
       return next;
     });
-  const selectableNames = () => rows().filter(summarizable).map((s) => s.name);
+  const selectableNames = () => visibleRows().filter(summarizable).map((s) => s.name);
   const allSelected = () => {
     const all = selectableNames();
     return all.length > 0 && all.every((n) => selected().has(n));
@@ -216,6 +246,9 @@ export function SessionsOverviewWindow(p: Props) {
         list = await listOnce();
       }
       if (id !== reqId) return;
+      // Open on the folder only when it has something to show — otherwise
+      // the user gets an empty list and must find the toggle (PaneView rule).
+      setScope(p.scopePath && list.some(inFolder) ? "folder" : "server");
       setRows(list);
       log.info(`listed ${list.length} sessions`);
       // Keep a selection only for rows that still exist; nothing is summarized
@@ -270,7 +303,7 @@ export function SessionsOverviewWindow(p: Props) {
   // cannot place go last under one "unknown folder" heading.
   const groups = createMemo<Group[]>(() => {
     const byKey = new Map<string | null, TmuxSessionInfo[]>();
-    for (const s of rows()) {
+    for (const s of visibleRows()) {
       const key = s.cwd ?? s.owner_cwd ?? null;
       const list = byKey.get(key) ?? [];
       list.push(s);
@@ -421,7 +454,38 @@ export function SessionsOverviewWindow(p: Props) {
             <Show when={!listError() && !loading() && rows().length === 0}>
               <p class="sessions-empty">{t("sessions.empty")}</p>
             </Show>
-            <Show when={rows().length > 0}>
+            <Show when={p.scopePath && rows().length > 0}>
+              <div class="sessions-scope">
+                <div class="nc-segmented nc-filter" role="tablist">
+                  <button
+                    role="tab"
+                    aria-selected={scope() === "folder"}
+                    class={`nc-seg ${scope() === "folder" ? "active" : ""}`}
+                    onClick={() => setScope("folder")}
+                  >
+                    <IconFolder size={13} /> {t("connect.tmuxPick.scope.workspace")}
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={scope() === "server"}
+                    class={`nc-seg ${scope() === "server" ? "active" : ""}`}
+                    onClick={() => setScope("server")}
+                  >
+                    <IconTerminal size={13} /> {t("connect.tmuxPick.scope.server")}
+                  </button>
+                </div>
+                <span class="nc-muted">
+                  {t("connect.tmuxPick.scope.count", {
+                    shown: String(visibleRows().length),
+                    total: String(rows().length),
+                  })}
+                </span>
+              </div>
+            </Show>
+            <Show when={rows().length > 0 && visibleRows().length === 0}>
+              <p class="sessions-empty">{t("connect.tmuxPick.scope.empty")}</p>
+            </Show>
+            <Show when={visibleRows().length > 0}>
               <table class="ins-an-table sessions-table">
                 <thead>
                   <tr>

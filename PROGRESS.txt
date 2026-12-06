@@ -8116,3 +8116,7 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Task: the rebake (download artifact, copy, commit) ran 4 times by hand today. Script takes the newest ci-windows run of HEAD (or a run id), refuses a run of another commit or an unfinished run, skips when the blobs already match, commits only the two blobs, does not push.
   Files: scripts/rebake-server.sh, CLAUDE.md, docs/ymux-server/README.md.
   Result: run live: no-arg on main (already match), wrong run (refused), stale tree b71dbc47 (committed blob 1c7cf247, same as the manual rebake).
+
+[2026-12-06] Active sessions dialog: "This folder" scope on project-folder headers
+  Files: app/src/SessionsOverviewWindow.tsx, app/src/App.tsx, app/src/App.css, app/src/types.ts, docs/vault/frontend-{panes,shell}.md
+  Result: client-side toggle (This folder / Whole server) + N of M count; machine headers unchanged. Compiles-untested until CI + live run.

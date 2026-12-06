@@ -312,6 +312,18 @@ disabled on zellij with the reason in the tooltip) and **Kill** (two clicks, the
 re-arms after 3 s). Summaries are screen-derived content: rendered, never passed to
 `log.*` (Rule #1).
 
+**Folder scope (2026-12-06).** Opened from a project-folder header (`is_folder ||
+is_project_root`), App passes `scopePath` (the header cwd) and `scopeSessionNames` (the
+`tmux_session` of every session row in the subtree, via `sessionRowsIn(subtreeOf(id))`).
+The window then shows a "This folder / Whole server" toggle (the picker's
+`connect.tmuxPick.scope.*` strings and markup) and a "N of M" count. A row is in the folder
+when `owned || in_cwd`, when its name is one of `scopeSessionNames` (those are claimed by
+CHILD screens, so `owned` misses them), or, with no live `cwd` (zellij), when `owner_cwd`
+is under the folder (`isWithin`, `pathKey` from `diffModel.ts`). Pure client-side filter:
+the list call is unchanged. Each load opens on "This folder" only if a row matches, else on
+the whole server. A machine header gets no `scopePath`, no toggle and the old view.
+`visibleRows` feeds the groups, Select all and the Summarize count.
+
 **One verdict per row (BRIEF).** `overviewVerdict(s.pane_ids, paneRows)` in `queueModel.ts`
 decides. A row with a current pane shows `queueStatus` + `whatsHappening` on open, free, with
 the checkbox disabled. Every other row keeps the LLM pill, labelled *read from screen*. A
