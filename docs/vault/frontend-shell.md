@@ -286,6 +286,9 @@ for the workspace's FIRST pane (activation never auto-connects, so a plain [Conn
 row must attach, not spawn a pane-derived session; a split-off pane stays a plain shell),
 and `restoreSessions` uses the same field when localStorage has no hint for that pane.
 `newTab` still returns the new pane id from 87; nothing depends on it now.
+On a folder header App also passes the window `scopePath` (header cwd) and
+`scopeSessionNames` (`sessionRowsIn(subtreeOf(id))`) for its "This folder" view
+(`frontend-panes.md`); a machine header passes neither.
 **Deleting a session row kills its session (Phase 91):** `commitDelete` walks
 `sessionRowsIn(subtree)` (every row with `tmux_session`), best-effort
 `workspace_ensure_connected`, `killSessionByName`, toasts `workspace.delete.sessionKillFailed`

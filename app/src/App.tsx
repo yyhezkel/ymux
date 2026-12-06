@@ -5637,6 +5637,15 @@ function App() {
         workspaceId={sessionsWin()?.id}
         workspaceName={sessionsWin()?.name}
         paneRows={allPaneAgentRows()}
+        scopePath={(() => {
+          // A folder header gets the "This folder" view; a machine does not.
+          const ws = file().workspaces.find((w) => w.id === sessionsWin()?.id);
+          return ws && (ws.is_folder || ws.is_project_root) ? (ws.cwd ?? undefined) : undefined;
+        })()}
+        scopeSessionNames={(() => {
+          const id = sessionsWin()?.id;
+          return id ? sessionRowsIn(subtreeOf(id)).map((w) => w.tmux_session ?? "") : [];
+        })()}
         isZellij={
           isWindows() &&
           (() => {
