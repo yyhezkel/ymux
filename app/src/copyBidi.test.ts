@@ -173,3 +173,15 @@ test("stripIsolates removes U+2066-U+2069 and nothing else", () => {
   assert.equal(stripIsolates(keep), keep);
   assert.equal(stripIsolates("\u2068\u2069"), "");
 });
+
+test("sourceWritesVisual: only Claude on a local Windows pane writes visual order", async () => {
+  const { sourceWritesVisual } = await import("./copyBidi.ts");
+  assert.equal(sourceWritesVisual(true, "local", true), true);
+  // Remote Linux Claude writes logical: flipping it reverses the paste.
+  assert.equal(sourceWritesVisual(true, "remote", true), false);
+  assert.equal(sourceWritesVisual(true, "remote", false), false);
+  // macOS local Claude writes logical too.
+  assert.equal(sourceWritesVisual(true, "local", false), false);
+  // No Claude, no visual source.
+  assert.equal(sourceWritesVisual(false, "local", true), false);
+});

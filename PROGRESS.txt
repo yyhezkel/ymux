@@ -8120,3 +8120,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-06] Active sessions dialog: "This folder" scope on project-folder headers
   Files: app/src/SessionsOverviewWindow.tsx, app/src/App.tsx, app/src/App.css, app/src/types.ts, docs/vault/frontend-{panes,shell}.md
   Result: client-side toggle (This folder / Whole server) + N of M count; machine headers unchanged. Compiles-untested until CI + live run.
+
+[2026-12-06] RTL copy: flip visual->logical only for Claude on a local Windows pane
+  Root cause: bufferIsVisualOrder used claudeActive alone; the hook signal fires on SSH, so remote (logical) Claude text was reversed on copy. Servers with hooks pasted reversed, without hooks correct.
+  Files: app/src/copyBidi.ts (+sourceWritesVisual, test), app/src/terminalInstance.ts, docs/vault/frontend-lib.md
+  Result: compiles-untested until CI + live copy on a remote server.

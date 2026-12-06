@@ -7,7 +7,8 @@ import type {
   ClipboardSelectionType,
 } from "@xterm/addon-clipboard";
 
-import { stripIsolates, visualToLogical, visualToLogicalStream } from "./copyBidi";
+import { sourceWritesVisual, stripIsolates, visualToLogical, visualToLogicalStream } from "./copyBidi";
+import { isWindows } from "./platform";
 import { backend } from "./backend";
 import { reorderRtlForDisplay } from "./bidi";
 import { createLogger } from "./logger";
@@ -731,8 +732,9 @@ export class TerminalInstance {
    *
    * Two independent ways a buffer ends up visual:
    *
-   *  1. The SOURCE wrote visual order — Claude Code on Windows does. Note this
-   *     reads `claudeActive` directly and does NOT `&&` in
+   *  1. The SOURCE wrote visual order — Claude Code on a LOCAL Windows pane
+   *     does (`sourceWritesVisual`; remote and macOS Claude write logical, and
+   *     the hook signal fires on SSH too). Note this reads `claudeActive` directly and does NOT `&&` in
    *     `this.rtl.tuiOwnsBidi` the way `bidiOwnedByTui` does. That setting is a
    *     RENDERING preference; whether Claude is in front is a fact about the
    *     source. Turning off a render checkbox must not silently put reversed
@@ -748,7 +750,8 @@ export class TerminalInstance {
     // so testing `sourceIsVisual` alone would now be wrong in exactly the
     // situation the normalisation exists for.
     if (this.normaliseIncomingToLogical) return false;
-    const sourceIsVisual = this.claudeActive;
+    // 2026-12-06: local Windows only — remote and macOS Claude write logical.
+    const sourceIsVisual = sourceWritesVisual(this.claudeActive, this.profile, isWindows());
     const weReordered =
       this.rtlModeRendered === "bidi_reorder" && !this.bidiOwnedByTui;
     return sourceIsVisual || weReordered;
