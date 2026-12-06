@@ -455,7 +455,7 @@ hand-written in `types.ts`, as are
 ts-rs never sees them and nothing regenerates them for you. A field added on the Rust
 side is silently missing here until someone types it — update both in the same commit.
 Phase 90 added two more of these: `TmuxSessionInfo.owner_cwd` (the claim-time cwd from
-`session-owners.json`, a grouping key only) and `SessionSummary`, the row shape of
+`session-owners.json`: a grouping key, and the overview's "This folder" fallback for a row with no live `cwd`) and `SessionSummary`, the row shape of
 `sessions_overview_summarize` (`status` is a closed union ending in `unknown`, which is
 what the backend emits for anything the model did not say cleanly). `TmuxSessionInfo.pane_ids`
 is optional here: the Rust side omits an empty list, and the web backend never sends it.
