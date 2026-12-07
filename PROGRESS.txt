@@ -8126,3 +8126,6 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Result: 29 handled in code or gone -> FOLLOWUPS-ARCHIVE.md "Archived 2026-12-07", each with its closing note (none re-run live). 43 still valid in code, 28 live-test only, 5 dormant/by design, 2 backlog still wanted: all 78 imported to ymux-hub project ymux as Y-2553..Y-2630 (list followups/backlog, status backlog, body = full line + triage verdict, external_ref = ymux-ledger:<sha256(line)[:16]> so a re-import dedupes). Local lines tagged [hub Y-n]; both files say the hub is the source of truth.
   Files: FOLLOWUPS.md, FOLLOWUPS-ARCHIVE.md, BACKLOG.md.
   Top open: SshClient::new_anonymous accept_unknown overwrites known_hosts (Y-2567); phone `auto` allows everything (Y-2568); ymux-policy substring matching (Y-2627); debug.log.1 on Windows (Y-2564); setup-hooks prune vs newer spec (Y-2553).
+
+[2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
+- Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
