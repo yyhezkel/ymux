@@ -535,6 +535,12 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 
 ## Decided
 
+### 2026-12-07 — RTL: a table/box with Hebrew stays LTR (auto_per_line)
+- **Context:** Claude's box tables with Hebrew cells rendered broken in `auto_per_line`: the whole block went `dir="rtl"`, border rows mirrored (├ on the right) and the column bars floated to a different x on every row, because the browser lays an rtl row out as a bidi paragraph, not as cells (screenshot 2026-12-06).
+- **Options:** (1) table/box always LTR — grid kept, Hebrew in a cell still reversed correctly, label column stays on the left; (2) the same, only while Claude holds the pane; (3) keep the mirrored table and try to fix bar alignment (hard, maybe impossible in the DOM renderer).
+- **Decision:** (1), Yossi. Replaces the old "a Hebrew table flips entire" rule and breaks the remote-parity test for tables on purpose. Fences are unchanged (a fence with a Hebrew comment stays RTL). `force_rtl` is unchanged (it has no block grouping).
+- **Outcome:** branch `fix/rtl-table-grid-ltr`. Live check still open (Rule #14).
+
 ### 2026-11-22 — Grok transcript, cost, and resume
 - **Context:** Grok Build installs and drives the same hook gate as Claude. Its sessions are directories of `updates.jsonl`, not Claude jsonl. The statusline under `ymux-tools/statuslines/` stays as it is.
 - **Decision:** A second, small parser. The connect wizard's `grok-resume` lists `~/.grok/sessions` and launches `grok --resume <id>` as `mode: cmd`, and only when the id is one shell token. The daemon transcript route reads `updates.jsonl` when no Claude file exists, and history resume uses `grok --resume` in that same case. Hibernation resume stays Claude. The cost tab folds cumulative `turn_completed` usage into the existing token report on both the daemon and the local mirror. Prices stay in `claudePricing.ts`; an unknown model shows tokens and usd 0. No `rtl_bidi`.

@@ -8120,3 +8120,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-06] Active sessions dialog: "This folder" scope on project-folder headers
   Files: app/src/SessionsOverviewWindow.tsx, app/src/App.tsx, app/src/App.css, app/src/types.ts, docs/vault/frontend-{panes,shell}.md
   Result: client-side toggle (This folder / Whole server) + N of M count; machine headers unchanged. Compiles-untested until CI + live run.
+
+[2026-12-07] RTL: table/box blocks with Hebrew stay LTR in auto_per_line
+  Why: under rtl, Claude box tables mirrored their borders and the column bars drifted per row (screenshot 2026-12-06). Option 1 chosen by Yossi.
+  Files: app/src/textDirection.ts, textDirection.test.ts, docs/DECISIONS.md, docs/RTL-TEST.md, docs/vault/frontend-lib.md
+  Result: compiles-untested until CI + live table check.
