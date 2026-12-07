@@ -8120,3 +8120,12 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-06] Active sessions dialog: "This folder" scope on project-folder headers
   Files: app/src/SessionsOverviewWindow.tsx, app/src/App.tsx, app/src/App.css, app/src/types.ts, docs/vault/frontend-{panes,shell}.md
   Result: client-side toggle (This folder / Whole server) + N of M count; machine headers unchanged. Compiles-untested until CI + live run.
+
+[2026-12-07] FOLLOWUPS/BACKLOG triage + move to ymux-hub
+  Task: checked all 105 open FOLLOWUPS lines and the 2 open BACKLOG lines against main 91411269 (4 read-only agents, code + PROGRESS + archive + git log).
+  Result: 29 handled in code or gone -> FOLLOWUPS-ARCHIVE.md "Archived 2026-12-07", each with its closing note (none re-run live). 43 still valid in code, 28 live-test only, 5 dormant/by design, 2 backlog still wanted: all 78 imported to ymux-hub project ymux as Y-2553..Y-2630 (list followups/backlog, status backlog, body = full line + triage verdict, external_ref = ymux-ledger:<sha256(line)[:16]> so a re-import dedupes). Local lines tagged [hub Y-n]; both files say the hub is the source of truth.
+  Files: FOLLOWUPS.md, FOLLOWUPS-ARCHIVE.md, BACKLOG.md.
+  Top open: SshClient::new_anonymous accept_unknown overwrites known_hosts (Y-2567); phone `auto` allows everything (Y-2568); ymux-policy substring matching (Y-2627); debug.log.1 on Windows (Y-2564); setup-hooks prune vs newer spec (Y-2553).
+
+[2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
+- Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
