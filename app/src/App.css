@@ -2021,6 +2021,48 @@ button.big { padding: 10px 24px; font-size: var(--w-fs-xl); }
   align-items: center;
   justify-content: center;
 }
+/* Activity badge with nothing blocking (no agent waiting): neutral, not red. */
+.notif-bell-badge.calm { background: var(--w-accent, #7aa2f7); color: #0b0d16; }
+
+/* ── Activity panel: Notifications / Queue / Sessions tabs ──────────────── */
+.activity-body { display: flex; flex-direction: column; }
+.activity-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--w-border);
+  flex: 0 0 auto;
+}
+.activity-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--w-border, #2a2e44);
+  color: var(--w-text-dim, #9aa5ce);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.activity-tabs button.active {
+  background: var(--w-surface-hi);
+  color: var(--w-text);
+  border-color: var(--w-accent, #7aa2f7);
+}
+.activity-tab-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--w-error);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .feed-panel {
   position: fixed;
@@ -7511,17 +7553,24 @@ body.ymux-dragging .pane-conn {
    A plain .modal that fills the viewport. The table is .ins-an-table (the
    Monitor's) with a group heading row per directory; the body scrolls, the
    header stays. Status pills use the same hues the agent light does. */
-.modal.sessions-overview {
-  width: calc(100vw - 32px);
-  height: calc(100vh - 32px);
-  max-width: none;
-  max-height: none;
-  min-width: 0;
-  padding: 0;
+/* Since 2026-12-08 it lives in the Activity panel's Sessions tab: the
+   window portals into .activity-sessions-host (Solid's Portal adds one
+   wrapper div, hence the `> div`). */
+.activity-sessions-host,
+.activity-sessions-host > div {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sessions-overview {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
+.sessions-overview .settings-head { flex-wrap: wrap; row-gap: 6px; }
 .sessions-overview .settings-head h3 { flex: 0 1 auto; }
 .sessions-head-note {
   flex: 1;

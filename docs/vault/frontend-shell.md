@@ -135,13 +135,17 @@ success as `log.info` with backend + char count only (never the transcript — R
 chars=0 catches the "pressed PTT, nothing happened" case), and every recorder rejection
 as `log.error` before the 5-second toast, so a missed toast is no longer a lost error.
 
-**The workspace header keeps six buttons, not nine.** Browser, Files, the
-BRIEF Queue (badge = panes needing you across ALL workspaces — beta feedback:
-a shortcut-only feature dies quietly), **Sessions** (2026-12-08: the Active
-sessions dialog; reopens the last one if it was on the active screen's machine,
-else the nearest folder header of the active screen, else its machine; badge =
-`overviewInFlight`, summaries still being generated) and the notification bell
-(unread badge) stay visible; view mode, `+ diff`,
+**The workspace header keeps four buttons, not nine.** Browser, Files and
+**Activity** stay visible. Activity (2026-12-08, Yossi: "one screen, at most add
+tabs") replaced three buttons — the BRIEF Queue, Sessions and the bell — with one
+that toggles the `activity` panel on its last tab (`ActivityPanel.tsx`, see
+§ Panel chrome). Its badge is the sum of `activityCounts()`: unread notifications
++ `queueNeedsYouCount()` (panes waiting/stuck across ALL workspaces) +
+`overviewInFlight` (summaries still being generated). It is red while an agent
+waits and `.calm` (accent) when only notifications/summaries count; the tooltip
+gives the three numbers. `activityCounts` is a plain function, not a memo — a
+memo would run at setup before `allPaneAgentRows`' signals exist. The tray badge
+still mirrors unread notifications only. View mode, `+ diff`,
 Insights and Tickets live behind a single `⋯` (`.ws-header-more` / `.ws-header-menu`,
 sharing `.diff-pane-menu`'s CSS rather than a second dropdown component). Each item
 calls the **same handler its old standalone button called** — `setTabsMode`,
@@ -295,11 +299,17 @@ glyph is the icons-mode face only. A session row is otherwise a plain child — 
 collapse, drag, delete all take the same path.
 
 **Phase 90 — the active-sessions overview's three row actions live in App, not in the
-window**, because each needs App-level state. The dialog's target is `sessionsWin` and
-it is **not** cleared on close — `sessionsOpen` toggles, `openSessionsOverview(id)` sets
-both (right-click and the header button), so the window keeps its list and summaries for
-the next open. `openSessionAsWorkspace` (90.B) closes the
-dialog and calls `workspace_open_session` — the session gets a **persisted child workspace
+window**, because each needs App-level state. The window's target is `sessionsWin` and
+it is **not** cleared on close, so the window keeps its list and summaries for the next
+open. Since the Activity merge, `sessionsOpen()` is derived (activity panel not closed
+AND tab = `sessions`) and the window renders into `sessionsHost`, the element the
+Sessions tab registers (`onSessionsHost(el, prev)`; a cleanup clears it only if it still
+holds the same element). `ensureSessionsTarget()` picks the target when the tab is shown
+from the header button, a tab click or the palette: the last one if it is on the active
+screen's machine, else the nearest folder header of the active screen, else its machine.
+Right-click **Active sessions…** = `openSessionsOverview(id)`: that header, Sessions tab,
+and a closed panel opens **fullscreen** (the table is wide, as the old dialog was).
+`openSessionAsWorkspace` (90.B) closes the panel unless it is floating and calls `workspace_open_session` — the session gets a **persisted child workspace
 row of its own** under the machine or its project folder; the current screen is never
 split or tabbed — then activates the row, and only if its single pane is not already live
 (`paneToSession.has`, because `pane_connect` on a live pane kills and respawns) waits for
@@ -628,7 +638,7 @@ and tested by `contextModel.test.ts`.
 
 ## Panel chrome — "one body, three surfaces"
 
-Every side panel (Notifications, Monitor, Files, Diff, Tickets) shares one lifecycle:
+Every side panel (Activity, Monitor, Files, Diff, Tickets) shares one lifecycle:
 docked drawer → floating window → fullscreen overlay. Four small files implement it:
 
 Panels get their workspace context as props from here rather than reading it themselves —
@@ -636,8 +646,17 @@ Panels get their workspace context as props from here rather than reading it the
 `local={activeWs()?.connection?.type === "local"}`, because App owns `file()` and a panel
 that re-derived the active workspace would be a second source of truth.
 
-- **`panels.ts` (26)** — the state vocabulary. A per-panel `Surface`; `closed` means
-  not shown. `App.tsx` drives it.
+- **`panels.ts` (~55)** — the state vocabulary. A per-panel `Surface`; `closed` means
+  not shown. `App.tsx` drives it. `PanelId` is `activity | monitor | files | diff |
+  tickets` — `notifications` and `queue` stopped being panels on 2026-12-08 and are
+  tabs of `activity` now. It also holds `ActivityTab` (`notifications | queue |
+  sessions`) and `loadActivityTab` / `saveActivityTab` (`localStorage
+  ["ymux.activity.tab"]`, Notifications on a first run or a bad value), so the panel
+  reopens on the tab it showed last, across restarts. App: `openActivity(tab)` sets the
+  tab and opens a CLOSED panel as a drawer (an open one keeps its surface);
+  `toggle_queue` (Ctrl+Shift+Q) closes the panel only when it already shows the Queue,
+  else `openActivity("queue")`; palette `queue.open`, `notifications.open`,
+  `sessions.open` all go through `openActivity`.
 - **`PanelSurface.tsx` (99)** — given a surface, render the right chrome. `body` and
   `headerActions` are **thunks**, because `Switch` mounts one arm at a time and the body
   must be freshly created per surface. A panel that must keep fetched data across a

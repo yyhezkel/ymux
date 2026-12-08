@@ -80,7 +80,12 @@ session ✅ closed.
 
 ## The surfaces
 
-- **Queue panel** (Ctrl+Shift+Q, palette "Queue: Open") — every agent pane,
+- **Activity panel** (2026-12-08) — the Queue, Notifications and Active
+  sessions are three tabs of one panel behind one header button, whose badge
+  adds unread notifications, waiting/stuck agents and summaries in flight. The
+  panel reopens on its last tab; Ctrl+Shift+Q and every palette entry open it
+  on their own tab.
+- **Queue tab** (Ctrl+Shift+Q, palette "Queue: Open") — every agent pane,
   grouped by workspace with counts, sorted by who needs you: blocked/stuck →
   waiting-for-you → done/closed → running. Live hook state always outranks a
   brief for placement. Its empty state carries a copy-paste CLAUDE.md snippet.
@@ -94,7 +99,7 @@ session ✅ closed.
 - **Sidebar** — a workspace holding a stuck/waiting pane carries the existing
   attention dot at a middle intensity (blocking permission > brief > activity).
 
-- **Active sessions overview** — a session mounted on a connected pane with a
+- **Active sessions tab** — a session mounted on a connected pane with a
   current Queue state shows that status and text, free, on open. Other sessions
   stay tickable for the on-demand LLM read, labelled "read from screen". The LLM
   verdict never feeds the Queue. Details: `docs/vault/frontend-panes.md`.
