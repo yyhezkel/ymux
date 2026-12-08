@@ -7,32 +7,38 @@ import { inQueue, type QueueRow } from "./queueModel";
 import { QueueRowView, relAge } from "./QueueRow";
 import { AgentLight } from "./AgentLight";
 import {
-  cardGoal,
+  briefBadge,
   clampRailWidth,
-  doneCount,
-  doneEntries,
   isClosed,
+  isLongText,
   lastTurn,
   logIcon,
-  oneLine,
+  needsYou,
+  olderEntries,
+  sentPrompt,
   sessionsForPane,
-  waitingText,
-  LOG_PREVIEW,
   RAIL_DEFAULT_W,
+  type LogEntry,
+  type SentPrompt,
   type SessionContext,
 } from "./contextModel";
 
 // Phase 105: the Context Rail — a docked column at the inline-end of the
 // main layout (a third `.app` grid column, not a SideDrawer: no backdrop,
 // it never covers the panes). It shows ONE thing: the context of the
-// FOCUSED pane's Claude session (App's activePaneId), as a card modeled on
-// tzafrir/human-in-the-loop's task card — 🎯 goal + Done when, Now / Next /
-// Waiting on you, the last 3 ✔ deltas, then ▸ N more · ▸ original prompt
-// (SessionCard below) — nothing else: the workspace intent lives on the
-// Briefing card only. Earlier sessions of the same pane sit behind a toggle. Switching focus
-// switches the card. Data: `session_context_list` for the workspace,
-// filtered to the pane, refetched on `context:changed`. All agent/user
-// text renders as plain text (Solid escapes it) with dir="auto".
+// FOCUSED pane's Claude session (App's activePaneId). Since the 2026-12-08
+// redesign ("not readable, not usable" — Yossi) it reads top to bottom:
+//   1. What you sent — the latest prompt, wrapped, clamped with "show all";
+//      the session's original prompt one toggle away.
+//   2. The older progress log (collapsed) and earlier sessions of the pane.
+//   3. The brief card, ANCHORED at the bottom of the rail: task + status
+//      badge, a prominent "waiting for you" ask + rec, next, what changed,
+//      sticky goal / done when. Labels sit ABOVE values (never inline), so
+//      a Hebrew label never shares a line with an English value.
+// Nothing is clipped to one line; values wrap. The workspace intent lives
+// on the Briefing card only. Data: `session_context_list` for the
+// workspace, filtered to the pane, refetched on `context:changed`. All
+// agent/user text renders as plain text (Solid escapes it) with dir="auto".
 
 const log = createLogger("CONTEXT");
 
@@ -81,23 +87,18 @@ export function ContextRail(p: Props) {
   const [sessions, setSessions] = createSignal<SessionContext[]>([]);
   const [error, setError] = createSignal<string | null>(null);
   const [showEarlier, setShowEarlier] = createSignal(false);
-  // Expansion state lives here, keyed by session id: a refetch replaces
-  // every SessionContext object (and remounts its card), and a new turn
-  // must not snap an expanded log shut.
-  const [openPrompts, setOpenPrompts] = createSignal<ReadonlySet<string>>(new Set());
-  const [openLogs, setOpenLogs] = createSignal<ReadonlySet<string>>(new Set());
-  const flip = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
-    const next = new Set(set);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  };
-  const expand = {
-    promptOpen: (id: string) => openPrompts().has(id),
-    togglePrompt: (id: string) => setOpenPrompts((s) => flip(s, id)),
-    logOpen: (id: string) => openLogs().has(id),
-    toggleLog: (id: string) => setOpenLogs((s) => flip(s, id)),
-  };
+  // Expansion state lives here, keyed by "<session id>:<what>": a refetch
+  // replaces every SessionContext object (and remounts its blocks), and a
+  // new turn must not snap an expanded block shut.
+  const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
+  const isOpen = (key: string) => open().has(key);
+  const toggle = (key: string) =>
+    setOpen((set) => {
+      const next = new Set(set);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const wsId = () => p.ws?.id ?? null;
 
@@ -146,6 +147,10 @@ export function ContextRail(p: Props) {
   const paneSessions = createMemo(() => sessionsForPane(sessions(), p.paneId));
   const current = () => paneSessions()[0] ?? null;
   const earlier = () => paneSessions().slice(1);
+  // The live row's prompt only belongs to the CURRENT session.
+  const sent = createMemo(() =>
+    sentPrompt(current(), p.row?.brief?.last_prompt ?? null, p.row?.brief?.prompt_ms ?? null),
+  );
 
   // Drag the inline-start edge. In RTL the rail sits on the left, so the
   // pointer delta flips sign.
@@ -221,6 +226,17 @@ export function ContextRail(p: Props) {
               when={p.paneId}
               fallback={<div class="context-empty">{t("context.noPane")}</div>}
             >
+              <Show when={sent()}>
+                {(sp) => (
+                  <PromptBlock
+                    sent={sp()}
+                    keyBase={current()?.session_id ?? `pane:${p.paneId ?? ""}`}
+                    nowMs={p.nowMs}
+                    isOpen={isOpen}
+                    toggle={toggle}
+                  />
+                )}
+              </Show>
               <Show
                 when={current()}
                 fallback={
@@ -240,7 +256,11 @@ export function ContextRail(p: Props) {
                 }
               >
                 {(s) => (
-                  <SessionCard s={s()} row={p.row} nowMs={p.nowMs} expand={expand} />
+                  <ProgressLog
+                    entries={olderEntries(s())}
+                    open={isOpen(`${s().session_id}:log`)}
+                    onToggle={() => toggle(`${s().session_id}:log`)}
+                  />
                 )}
               </Show>
               <Show when={earlier().length > 0}>
@@ -250,13 +270,26 @@ export function ContextRail(p: Props) {
                   onClick={() => setShowEarlier((v) => !v)}
                 >
                   {showEarlier()
-                    ? t("context.hideEarlier")
-                    : t("context.showEarlier", { n: earlier().length })}
+                    ? `▾ ${t("context.hideEarlier")}`
+                    : `▸ ${t("context.showEarlier", { n: earlier().length })}`}
                 </button>
                 <Show when={showEarlier()}>
                   <For each={earlier()}>
                     {(s) => (
-                      <SessionCard s={s} row={null} nowMs={p.nowMs} expand={expand} />
+                      <div class="context-earlier">
+                        <Show when={sentPrompt(s, null, null)}>
+                          {(sp) => (
+                            <PromptBlock
+                              sent={sp()}
+                              keyBase={s.session_id}
+                              nowMs={p.nowMs}
+                              isOpen={isOpen}
+                              toggle={toggle}
+                            />
+                          )}
+                        </Show>
+                        <BriefCard s={s} row={null} nowMs={p.nowMs} anchored={false} />
+                      </div>
                     )}
                   </For>
                 </Show>
@@ -264,19 +297,21 @@ export function ContextRail(p: Props) {
             </Show>
           </Show>
         </div>
+
+        {/* The brief card, anchored to the bottom of the rail. */}
+        <Show when={p.ws && p.paneId ? current() : null}>
+          {(s) => (
+            <div class="context-rail-foot">
+              <BriefCard s={s()} row={p.row} nowMs={p.nowMs} anchored={true} />
+            </div>
+          )}
+        </Show>
       </Show>
     </aside>
   );
 }
 
-interface Expand {
-  promptOpen: (id: string) => boolean;
-  togglePrompt: (id: string) => void;
-  logOpen: (id: string) => boolean;
-  toggleLog: (id: string) => void;
-}
-
-/** Wall-clock time of a ✔ line (the age is on the Now line). */
+/** Wall-clock time of a log line. */
 function clock(ms: number): string {
   try {
     return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -285,62 +320,126 @@ function clock(ms: number): string {
   }
 }
 
-// The card, modeled on human-in-the-loop's task card: fixed labels, one
-// short line each. Layout (Yossi-approved, 2026-10-05):
-//   🎯 goal / Done when
-//   Now (light + age) / ➜ Next / ❓ Waiting on you
-//   ✔ last 3 deltas with clock time
-//   ▸ N more · ▸ original prompt
-// Full text of every clipped line rides its tooltip.
-function SessionCard(p: {
-  s: SessionContext;
-  row: QueueRow | null;
+/** "What you sent": the latest prompt, wrapped. A long one is clamped by
+ *  CSS with a "show all" toggle; the original prompt is one toggle away. */
+function PromptBlock(p: {
+  sent: SentPrompt;
+  keyBase: string;
   nowMs: number;
-  expand: Expand;
+  isOpen: (key: string) => boolean;
+  toggle: (key: string) => void;
 }) {
-  const promptOpen = () => p.expand.promptOpen(p.s.session_id);
-  const logOpen = () => p.expand.logOpen(p.s.session_id);
-  const goal = () => cardGoal(p.s);
-  const doneWhen = () => (p.s.done_when ? oneLine(p.s.done_when) : null);
-  const turn = () => lastTurn(p.s);
-  const now = () => (turn()?.task ? oneLine(turn()?.task ?? "") : null);
-  const next = () => (turn()?.next ? oneLine(turn()?.next ?? "") : null);
-  const waiting = () => {
-    const w = waitingText(p.s);
-    return w ? oneLine(w) : null;
-  };
-  const done = () => doneEntries(p.s, logOpen() ? null : LOG_PREVIEW);
-  const more = () => Math.max(0, doneCount(p.s) - LOG_PREVIEW);
-
+  const fullKey = () => `${p.keyBase}:prompt`;
+  const origKey = () => `${p.keyBase}:orig`;
+  const long = () => isLongText(p.sent.text);
+  const full = () => p.isOpen(fullKey());
   return (
-    <div class="context-card" classList={{ "context-card-closed": isClosed(p.s) }}>
-      <Show when={goal()}>
-        {(g) => (
-          <div class="context-goal">
-            <div class="context-field" title={g().full}>
-              <span class="context-field-icon" aria-hidden="true">🎯</span>
-              <span class="context-goal-text" dir="auto">{g().text}</span>
-            </div>
-            <Show when={doneWhen()}>
-              {(d) => (
-                <div class="context-field context-field-sub" title={d().full}>
-                  <span class="context-field-label">{t("context.doneWhen")}</span>
-                  <span dir="auto">{d().text}</span>
-                </div>
-              )}
-            </Show>
-          </div>
-        )}
+    <section class="context-sent" aria-label={t("context.sent")}>
+      <div class="context-section-head">
+        <span class="context-label">{t("context.sent")}</span>
+        <Show when={p.sent.ms}>
+          {(ms) => <span class="context-age">{relAge(ms(), p.nowMs)}</span>}
+        </Show>
+      </div>
+      <div
+        class="context-sent-text"
+        classList={{ "context-clamped": long() && !full() }}
+        dir="auto"
+      >
+        {p.sent.text}
+      </div>
+      <Show when={p.sent.partial}>
+        <div class="context-hint">{t("context.sent.partial")}</div>
       </Show>
+      <div class="context-links">
+        <Show when={long()}>
+          <button class="context-link" aria-expanded={full()} onClick={() => p.toggle(fullKey())}>
+            {full() ? `▾ ${t("context.sent.less")}` : `▸ ${t("context.sent.all")}`}
+          </button>
+        </Show>
+        <Show when={p.sent.original}>
+          <button
+            class="context-link"
+            aria-expanded={p.isOpen(origKey())}
+            onClick={() => p.toggle(origKey())}
+          >
+            {p.isOpen(origKey()) ? "▾" : "▸"} {t("context.prompt.original")}
+          </button>
+        </Show>
+      </div>
+      <Show when={p.isOpen(origKey()) ? p.sent.original : null}>
+        {(o) => <div class="context-prompt-text" dir="auto">{o()}</div>}
+      </Show>
+    </section>
+  );
+}
 
-      <Show when={turn()}>
+/** The older delta history, collapsed by default. Values wrap. */
+function ProgressLog(p: { entries: LogEntry[]; open: boolean; onToggle: () => void }) {
+  return (
+    <Show when={p.entries.length > 0}>
+      <section class="context-history">
+        <button class="context-link" aria-expanded={p.open} onClick={p.onToggle}>
+          {p.open ? "▾" : "▸"} {t("context.history", { n: p.entries.length })}
+        </button>
+        <Show when={p.open}>
+          <ol class="context-log">
+            <For each={p.entries}>
+              {(e) => (
+                <li class="context-log-line" classList={{ "context-log-degraded": e.degraded }}>
+                  <span class="context-log-icon" aria-hidden="true">{e.kind === "closed" ? "✅" : "✔"}</span>
+                  <span class="context-log-text" dir="auto">
+                    {e.kind === "closed" ? t("context.log.closed") : e.delta}
+                  </span>
+                  <span class="context-log-time">{clock(e.ts_ms)}</span>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
+      </section>
+    </Show>
+  );
+}
+
+/** One labelled value: the label on its own line, the value below it,
+ *  wrapped, with its own bidi paragraph. */
+function Field(p: { label: string; text: string; cls?: string }) {
+  return (
+    <div class={`brief-field ${p.cls ?? ""}`}>
+      <div class="context-label">{p.label}</div>
+      <div class="brief-value" dir="auto">{p.text}</div>
+    </div>
+  );
+}
+
+/** The latest `[ymux-brief]` as a readable card. */
+function BriefCard(p: { s: SessionContext; row: QueueRow | null; nowMs: number; anchored: boolean }) {
+  const turn = () => lastTurn(p.s);
+  const badge = () => briefBadge(p.s);
+  const closed = () => isClosed(p.s);
+  const attention = () => needsYou(p.s);
+  return (
+    <section
+      class="brief-card"
+      classList={{
+        "brief-card-anchored": p.anchored,
+        "brief-card-needs": attention(),
+        "brief-card-closed": closed(),
+      }}
+      aria-label={t("context.brief.label")}
+    >
+      <Show
+        when={turn()}
+        fallback={<div class="context-hint">{t("context.brief.none")}</div>}
+      >
         {(tu) => (
-          <div class="context-status">
-            <div class="context-field" title={now()?.full ?? ""}>
-              <span class="context-field-icon">
+          <>
+            <div class="brief-head">
+              <span class="brief-light">
                 <Show
-                  when={p.row?.light}
-                  fallback={<span aria-hidden="true">{isClosed(p.s) ? "✅" : logIcon(tu())}</span>}
+                  when={p.row?.light && !closed()}
+                  fallback={<span aria-hidden="true">{closed() ? "✅" : logIcon(tu())}</span>}
                 >
                   <AgentLight
                     light={p.row?.light ?? null}
@@ -350,80 +449,50 @@ function SessionCard(p: {
                   />
                 </Show>
               </span>
-              <span class="context-field-label">{t("context.now")}</span>
-              <span class="context-field-text" dir="auto">{now()?.text ?? "—"}</span>
+              <Show when={badge()}>
+                {(b) => <span class={`brief-badge brief-badge-${b()}`}>{t(`context.status.${b()}`)}</span>}
+              </Show>
+              <Show when={tu().degraded}>
+                <span class="brief-tag" title={t("context.brief.degradedHint")}>{t("context.brief.degraded")}</span>
+              </Show>
               <span class="context-age">{relAge(tu().ts_ms, p.nowMs)}</span>
             </div>
-            <Show when={next()}>
-              {(n) => (
-                <div class="context-field" title={n().full}>
-                  <span class="context-field-icon" aria-hidden="true">➜</span>
-                  <span class="context-field-label">{t("context.next")}</span>
-                  <span class="context-field-text" dir="auto">{n().text}</span>
-                </div>
-              )}
+            <Show when={tu().task}>
+              {(task) => <div class="brief-task" dir="auto">{task()}</div>}
             </Show>
-            <Show when={waiting()}>
-              {(w) => (
-                <div class="context-field context-waiting" title={w().full}>
-                  <span class="context-field-icon" aria-hidden="true">❓</span>
-                  <span class="context-field-label">{t("context.waiting")}</span>
-                  <span class="context-field-text" dir="auto">{w().text}</span>
-                </div>
-              )}
+
+            <Show when={attention() && (tu().ask || tu().rec)}>
+              <div class="brief-ask" role="note">
+                <div class="context-label">{t("context.label.waiting")}</div>
+                <Show when={tu().ask}>
+                  {(ask) => <div class="brief-ask-text" dir="auto">{ask()}</div>}
+                </Show>
+                <Show when={tu().rec}>
+                  {(rec) => <Field label={t("context.label.rec")} text={rec()} cls="brief-rec" />}
+                </Show>
+              </div>
             </Show>
-          </div>
+
+            <Show when={tu().next}>
+              {(n) => <Field label={t("context.label.next")} text={n()} />}
+            </Show>
+            <Show when={tu().delta}>
+              {(d) => <Field label={t("context.label.delta")} text={d()} />}
+            </Show>
+          </>
         )}
       </Show>
 
-      <Show when={done().length > 0}>
-        <ol class="context-log">
-          <For each={done()}>
-            {(e) => {
-              const line = e.kind === "closed" ? null : oneLine(e.delta ?? "");
-              return (
-                <li
-                  class="context-log-line"
-                  classList={{ "context-log-degraded": e.degraded }}
-                  title={line?.full ?? t("context.log.closed")}
-                >
-                  <span class="context-log-icon" aria-hidden="true">{e.kind === "closed" ? "✅" : "✔"}</span>
-                  <span class="context-log-text" dir="auto">
-                    {line ? line.text : t("context.log.closed")}
-                  </span>
-                  <span class="context-log-time">{clock(e.ts_ms)}</span>
-                </li>
-              );
-            }}
-          </For>
-        </ol>
-      </Show>
-
-      <Show when={more() > 0 || p.s.first_prompt}>
-        <div class="context-links">
-          <Show when={more() > 0}>
-            <button
-              class="context-link"
-              aria-expanded={logOpen()}
-              onClick={() => p.expand.toggleLog(p.s.session_id)}
-            >
-              {logOpen() ? `▾ ${t("context.log.less")}` : `▸ ${t("context.log.more", { n: more() })}`}
-            </button>
+      <Show when={p.s.goal || p.s.done_when}>
+        <div class="brief-goal">
+          <Show when={p.s.goal}>
+            {(g) => <Field label={`🎯 ${t("context.label.goal")}`} text={g()} />}
           </Show>
-          <Show when={p.s.first_prompt}>
-            <button
-              class="context-link"
-              aria-expanded={promptOpen()}
-              onClick={() => p.expand.togglePrompt(p.s.session_id)}
-            >
-              {promptOpen() ? "▾" : "▸"} {t("context.prompt.original")}
-            </button>
+          <Show when={p.s.done_when}>
+            {(d) => <Field label={t("context.label.doneWhen")} text={d()} />}
           </Show>
         </div>
       </Show>
-      <Show when={promptOpen() && p.s.first_prompt}>
-        {(fp) => <div class="context-prompt-text" dir="auto">{fp()}</div>}
-      </Show>
-    </div>
+    </section>
   );
 }

@@ -128,7 +128,9 @@ modal. The General tab also carries the Phase 91.C "Show every session as a side
 checkbox (`sessions_as_rows`, the `restore_sessions_on_start` row's shape). The General tab carries BRIEF's "Briefing card" section (two opt-in trigger
 toggles + two minute thresholds + Phase 105.C's "Inject context into sessions"
 and "Teach sessions the brief format" (`inject_protocol`), both
-checked unless explicitly `false` since they default on); its writes always spread the COMPLETE `brief`
+checked unless explicitly `false` since they default on, then a "Brief language"
+`<select>` over `BRIEF_VALUES_LANGS` (`values_lang`, disabled while
+`inject_protocol` is off, since it only adds a line to that block); its writes always spread the COMPLETE `brief`
 group over `DEFAULT_BRIEF_SETTINGS` — the `setRtlField` lesson applied to a new
 group. Below it, only when `backend.kind === "web"`, one number field writes
 `daemon.hibernate_idle_minutes` (0–1440, 0 = off). Only the daemon reads it

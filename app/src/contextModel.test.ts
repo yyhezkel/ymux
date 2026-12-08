@@ -4,19 +4,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cardGoal,
+  briefBadge,
   clampRailWidth,
-  doneCount,
   doneEntries,
   isClosed,
+  isLongText,
   lastActivityMs,
   lastTurn,
   logIcon,
-  oneLine,
+  needsYou,
+  olderEntries,
+  sentPrompt,
   sessionsForPane,
-  waitingText,
-  GOAL_MAX_CHARS,
-  LINE_MAX_CHARS,
+  PROMPT_PREVIEW_CHARS,
   RAIL_DEFAULT_W,
   RAIL_MAX_W,
   RAIL_MIN_W,
@@ -59,40 +59,59 @@ test("clampRailWidth bounds and falls back", () => {
   assert.equal(clampRailWidth(300.4), 300);
 });
 
-test("oneLine flattens, clips by code point, keeps the full text", () => {
-  assert.deepEqual(oneLine("a\n  b\tc"), { text: "a b c", full: "a b c", clipped: false });
-  const he = "ש".repeat(LINE_MAX_CHARS + 5);
-  const o = oneLine(he);
-  assert.equal(o.clipped, true);
-  assert.equal([...o.text].length, LINE_MAX_CHARS + 1);
-  assert.equal(o.full, he);
-});
-
-test("cardGoal: sticky goal wins, else first prompt line clipped to 80", () => {
-  assert.deepEqual(cardGoal(session({ goal: "Ship v2", first_prompt: "hi" })), {
-    text: "Ship v2",
-    full: "Ship v2",
-    fromPrompt: false,
-  });
-  const g = cardGoal(session({ first_prompt: "\n  build the installer\nwith locks" }));
-  assert.equal(g?.text, "build the installer");
-  assert.equal(g?.fromPrompt, true);
-  const long = cardGoal(session({ first_prompt: "x".repeat(200) }));
-  assert.equal([...(long?.text ?? "")].length, GOAL_MAX_CHARS + 1);
-  assert.equal(cardGoal(session({ goal: "  ", first_prompt: null })), null);
-});
-
-test("lastTurn / waitingText follow the latest turn and stop after close", () => {
+test("lastTurn follows the latest turn, also after close", () => {
   const asked = session({
     log: [entry({ task: "a" }), entry({ task: "b", ask: "Ship?", rec: "Yes" })],
   });
   assert.equal(lastTurn(asked)?.task, "b");
-  assert.equal(waitingText(asked), "Ship? · Yes");
-  assert.equal(waitingText(session({ log: [entry({ ask: "Q" })] })), "Q");
   const closed = session({ log: [...asked.log, entry({ kind: "closed" })] });
   assert.equal(lastTurn(closed)?.task, "b");
-  assert.equal(waitingText(closed), null);
-  assert.equal(waitingText(session({ log: [entry({ ask: null })] })), null);
+});
+
+test("needsYou: waiting / stuck / an ask, only while open", () => {
+  assert.equal(needsYou(session({ log: [entry({ status: "waiting-for-you" })] })), true);
+  assert.equal(needsYou(session({ log: [entry({ status: "stuck" })] })), true);
+  assert.equal(needsYou(session({ log: [entry({ status: "done", ask: "Q" })] })), true);
+  assert.equal(needsYou(session({ log: [entry({ status: "working" })] })), false);
+  assert.equal(needsYou(session()), false);
+  const closed = session({ log: [entry({ status: "stuck" }), entry({ kind: "closed" })] });
+  assert.equal(needsYou(closed), false);
+});
+
+test("briefBadge: closed outranks the turn's status", () => {
+  assert.equal(briefBadge(session()), null);
+  assert.equal(briefBadge(session({ log: [entry({ status: "stuck" })] })), "stuck");
+  assert.equal(briefBadge(session({ log: [entry({ status: "stuck" }), entry({ kind: "closed" })] })), "closed");
+});
+
+test("sentPrompt: persisted last prompt, else the Queue copy, else the first", () => {
+  const s = session({ first_prompt: "build it", first_prompt_ms: 1, last_prompt: "ship it", last_prompt_ms: 9 });
+  assert.deepEqual(sentPrompt(s, "x", 5), { text: "ship it", ms: 9, partial: false, original: "build it" });
+  // An old record (no last_prompt): the Queue's clipped copy.
+  const old = session({ first_prompt: "build it", first_prompt_ms: 1 });
+  assert.deepEqual(sentPrompt(old, "fix the tests…", 5), {
+    text: "fix the tests…",
+    ms: 5,
+    partial: true,
+    original: "build it",
+  });
+  // The Queue copy is the start of the first prompt: show the first, whole.
+  const long = "ש".repeat(300);
+  assert.deepEqual(sentPrompt(session({ first_prompt: long }), `${"ש".repeat(160)}…`, 5), {
+    text: long,
+    ms: 5,
+    partial: false,
+    original: null,
+  });
+  assert.deepEqual(sentPrompt(old, null, null), { text: "build it", ms: 1, partial: false, original: null });
+  assert.equal(sentPrompt(null, "  ", null), null);
+  assert.equal(sentPrompt(null, "hi", 3)?.text, "hi");
+});
+
+test("isLongText: by code points or by lines", () => {
+  assert.equal(isLongText("ש".repeat(PROMPT_PREVIEW_CHARS)), false);
+  assert.equal(isLongText("ש".repeat(PROMPT_PREVIEW_CHARS + 1)), true);
+  assert.equal(isLongText("a\nb\nc\nd\ne\nf"), true);
 });
 
 test("doneEntries: deltas + closed lines, newest first, degraded included", () => {
@@ -107,8 +126,18 @@ test("doneEntries: deltas + closed lines, newest first, degraded included", () =
   });
   assert.deepEqual(doneEntries(s, 3).map((e) => e.ts_ms), [5, 4, 3]);
   assert.deepEqual(doneEntries(s, null).map((e) => e.ts_ms), [5, 4, 3, 1]);
-  assert.equal(doneCount(s), 4);
   assert.equal(s.log[0].ts_ms, 1, "input untouched");
+});
+
+test("olderEntries: the log minus the newest turn the card already shows", () => {
+  const s = session({ log: [entry({ ts_ms: 1, delta: "one" }), entry({ ts_ms: 2, delta: "two" })] });
+  assert.deepEqual(olderEntries(s).map((e) => e.ts_ms), [1]);
+  // Closed: the closed line is newest, so every delta stays.
+  const c = session({ log: [...s.log, entry({ ts_ms: 3, kind: "closed" })] });
+  assert.deepEqual(olderEntries(c).map((e) => e.ts_ms), [3, 2, 1]);
+  // Newest turn has no delta: nothing is hidden.
+  const n = session({ log: [...s.log, entry({ ts_ms: 3, delta: null })] });
+  assert.deepEqual(olderEntries(n).map((e) => e.ts_ms), [2, 1]);
 });
 
 test("logIcon: closed wins over status", () => {
@@ -121,6 +150,7 @@ test("isClosed / lastActivityMs", () => {
   assert.equal(isClosed(s), true);
   assert.equal(lastActivityMs(s), 9);
   assert.equal(lastActivityMs(session({ first_prompt_ms: 5 })), 5);
+  assert.equal(lastActivityMs(session({ first_prompt_ms: 5, last_prompt_ms: 12 })), 12);
 });
 
 test("sessionsForPane: only that pane, newest first", () => {

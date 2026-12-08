@@ -463,7 +463,9 @@ is optional here: the Rust side omits an empty list, and the web backend never s
 **`settings.ts` (801)** — the typed settings mirror plus load/save and the CSS-variable
 apply. `src-tauri/src/settings.rs` owns the canonical schema; this follows it
 (`BriefSettings` gained `inject_context`, default true, in Phase 105.C, and
-`inject_protocol`, default true, later). `coding_agents?` (`CodingAgentsSettings` from `codingAgents.ts`) must round-trip on every save: Claude defaults on, Grok off, `default` `"claude"`. A Settings modal that omits it wipes the group, the same way a pre-`terminal.rtl` client erased that block. `daemon?: DaemonSettings`
+`inject_protocol`, default true, later, and `values_lang: BriefValuesLang`
+(`"auto" | "he" | "en"`, list in `BRIEF_VALUES_LANGS`, default `"auto"`) on
+2026-12-08). `coding_agents?` (`CodingAgentsSettings` from `codingAgents.ts`) must round-trip on every save: Claude defaults on, Grok off, `default` `"claude"`. A Settings modal that omits it wipes the group, the same way a pre-`terminal.rtl` client erased that block. `daemon?: DaemonSettings`
 (`hibernate_idle_minutes`) has no Rust twin: only the daemon reads it, from the browser's
 settings document. Also
 carries the font-catalog bindings: `fontCatalog` (each item now reporting whether it is
