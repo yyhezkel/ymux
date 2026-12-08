@@ -8129,3 +8129,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 
 [2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
 - Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
+
+[2026-12-08] Active sessions dialog keeps its state + header button
+  Task: Yossi (fresh build of 7e78292e): closing "Active sessions" and reopening it showed nothing, so a summary of all sessions he had just generated was lost; asked for a button like Notifications.
+  Change: the dialog no longer wipes on close (only `sessionsOpen` toggles; list, selection, scope and a running summarize survive). Summaries persist per machine in localStorage (`sessionsOverviewStore.ts`, `ymux.sessions-overview.<root id>`, 7-day TTL, pruned to live sessions; age shown next to "read from screen"). A run finishes in the background and lands in its machine's store. New "Sessions" header button next to the Queue/bell, badge = sessions still being summarized; i18n en/he/ar/ru.
+  Files: app/src/SessionsOverviewWindow.tsx, app/src/sessionsOverviewStore.ts (+ .test.ts), app/src/App.tsx, app/src/i18n/*.json, docs/vault/frontend-panes.md, docs/vault/frontend-shell.md, docs/vault/.vault-lock.json.
+  Result: compiles-untested until CI; not run live.

@@ -135,10 +135,13 @@ success as `log.info` with backend + char count only (never the transcript — R
 chars=0 catches the "pressed PTT, nothing happened" case), and every recorder rejection
 as `log.error` before the 5-second toast, so a missed toast is no longer a lost error.
 
-**The workspace header keeps five buttons, not eight.** Browser, Files, the
+**The workspace header keeps six buttons, not nine.** Browser, Files, the
 BRIEF Queue (badge = panes needing you across ALL workspaces — beta feedback:
-a shortcut-only feature dies quietly) and the notification bell (unread badge)
-stay visible; view mode, `+ diff`,
+a shortcut-only feature dies quietly), **Sessions** (2026-12-08: the Active
+sessions dialog; reopens the last one if it was on the active screen's machine,
+else the nearest folder header of the active screen, else its machine; badge =
+`overviewInFlight`, summaries still being generated) and the notification bell
+(unread badge) stay visible; view mode, `+ diff`,
 Insights and Tickets live behind a single `⋯` (`.ws-header-more` / `.ws-header-menu`,
 sharing `.diff-pane-menu`'s CSS rather than a second dropdown component). Each item
 calls the **same handler its old standalone button called** — `setTabsMode`,
@@ -274,7 +277,10 @@ glyph is the icons-mode face only. A session row is otherwise a plain child — 
 collapse, drag, delete all take the same path.
 
 **Phase 90 — the active-sessions overview's three row actions live in App, not in the
-window**, because each needs App-level state. `openSessionAsWorkspace` (90.B) closes the
+window**, because each needs App-level state. The dialog's target is `sessionsWin` and
+it is **not** cleared on close — `sessionsOpen` toggles, `openSessionsOverview(id)` sets
+both (right-click and the header button), so the window keeps its list and summaries for
+the next open. `openSessionAsWorkspace` (90.B) closes the
 dialog and calls `workspace_open_session` — the session gets a **persisted child workspace
 row of its own** under the machine or its project folder; the current screen is never
 split or tabbed — then activates the row, and only if its single pane is not already live
