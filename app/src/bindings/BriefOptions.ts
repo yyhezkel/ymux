@@ -28,4 +28,11 @@ inject_context: boolean,
  * answer. ON by default. A separate switch from `inject_context`
  * because it changes what the agent writes in its answers.
  */
-inject_protocol: boolean, };
+inject_protocol: boolean, 
+/**
+ * The language the agent writes brief VALUES in: `auto` (default —
+ * no instruction, the conversation's language), `he` or `en`. Added
+ * as one rule after the protocol block (`context_store::lang_rule`);
+ * keys and status words stay ASCII.
+ */
+values_lang: string, };

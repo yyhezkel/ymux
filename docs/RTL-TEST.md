@@ -147,6 +147,14 @@ only way to check the matrix without live workspaces.
 direction on mixed lines. Candidate fix for the parked caret item — **verify
 live** before marking it resolved.
 
+## Tables with Hebrew — `auto_per_line` (2026-12-07)
+
+Ask Claude for a two-column table with Hebrew labels and Latin/number values.
+Expected: the box is a straight grid — border corners in place (`┌` top-left,
+`├` on the left), every `│` at the same column on every row. Each Hebrew label
+reads correctly inside its cell; the label column stays on the LEFT, where Claude
+drew it. The Hebrew prose above and below the table stays right-aligned.
+
 ## `force_rtl` — full RTL (2026-08-23)
 
 A fourth `rtl_mode`, alongside `auto_per_line` / `bidi_reorder` / `off`. It uses

@@ -20,8 +20,19 @@ This file is read at the start of every Claude session working on ymux. Keep it 
 - **`git fetch` FIRST, every session — and again before every merge/push.** ymux is worked on from several machines and servers at once (Yossi's box, collaborators, cloud sessions), so `origin/main` moves while you work. Start with `git fetch origin && git status`; if `main` is behind, pull before touching anything. Re-fetch before any merge or push — a plan built on a stale tree is worse than no plan. This is not theoretical: on 2026-08-09 a collaborator's macOS port landed 5 commits on `origin/main` mid-session and was only noticed by accident at the end. Never assume the tree you started with is current.
 - **Fresh worktree or checkout: stage the CLI before any build.** `ymux-cli.exe` (mac: `ymux-cli`) under `app/src-tauri/resources/` is gitignored, so a new worktree lacks it. Run `npm run build:linux-cli` from `app/` first. `build.rs` fails fast with `error: staged CLI missing` and that same instruction, instead of the opaque tauri resource error. Builds themselves stay CI-only (Rule #17).
 - **PROGRESS.txt** — append after every significant change (timestamp, task, files, result). NEVER overwrite. Too big → rename `PROGRESS_OLD_<date>.txt`, start fresh.
-- **FOLLOWUPS.md / BACKLOG.md** — read both at session start. Open P0/P1 in FOLLOWUPS → surface before new work. Out-of-scope bug found in passing → one line to FOLLOWUPS (P0-P3, file:line, repro). Out-of-scope idea / mock-stub debt → BACKLOG. Never silently leave broken state. **FOLLOWUPS.md holds OPEN items only** — when one closes, move it to `FOLLOWUPS-ARCHIVE.md` with its full text plus a note saying how it closed; do not delete it and do not leave it in place as `[x]`. That archive is NOT read at session start, so nothing still needing action may be parked there. **Cite an entry by its text, never by `FOLLOWUPS.md:NN`** — the line numbers shift every time an item is added or archived, and two entries had already rotted into pointing at the wrong lines.
-- **Past-work lookup order** — before re-investigating: 1) `PROGRESS.txt` + `PROGRESS_OLD_*` 2) `FOLLOWUPS-ARCHIVE.md` (a closed entry keeps the root cause, which is often not the one first written down) 3) `git log --all --oneline --grep=<keyword>` 4) memory search 5) `docs/*.md` + this file.
+- **Open work lives in ymux-hub, not in this repo** (since 2026-12-07). At session start, read project `ymux`'s open items at https://app.ymux.dev (Backlog screen). From an agent, open that page in the browser pane, where Yossi is signed in, and call `GET /hub/api/items` from inside the page with `Authorization: Bearer <localStorage dp-hub-token>`. Never copy the token out of the page. Hub design: `docs/ITEMS.md` in `yyhezkel/ymux-hub`.
+  - Surface open P0/P1 items before starting new work.
+  - An out-of-scope bug found in passing becomes a hub item with `POST /hub/api/items`: `list: "followups"`, `prio` P0-P3, and `file:line` plus a repro in the body.
+  - An out-of-scope idea or mock/stub debt becomes a hub item with `list: "backlog"`.
+  - Close or change items in the hub. Never silently leave broken state.
+  - **Cite an item by its key (`Y-n`), never by a file line.**
+  - `FOLLOWUPS.md` / `BACKLOG.md` are now only the **offline fallback**: each open line carries its `[hub Y-n]` key. Write to them only when the hub is unreachable, and import those lines into the hub at the next chance.
+- **Past-work lookup order** — before re-investigating:
+  1. `PROGRESS.txt` + `PROGRESS_OLD_*`
+  2. closed hub items, then `FOLLOWUPS-ARCHIVE.md`, which holds items closed before the move. A closed entry keeps the root cause, which is often not the one first written down.
+  3. `git log --all --oneline --grep=<keyword>`
+  4. memory search
+  5. `docs/*.md` + this file.
 - **From the Claude desktop app, `%APPDATA%\ymux` is NOT the real folder.** Claude is MSIX-packaged; its shells see AppData through a copy-on-write overlay (`%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\ymux`) that shadows the real files with stale copies and swallows writes — on 2026-11-16 a "silent since October" debug.log and an STT settings edit the app never saw were both this. Read the live log via the app's RPC (`dev.debug-log-tail`, or `ymux` CLI) and change settings in the app UI, never by editing the file.
 - **"Verified" = real run, not compile.** Build/type-check pass = syntax only. Say "compiles, untested" until run live.
 - **Sync this file with code.** New port/service/endpoint/schema/deploy step → update the matching doc in the same commit. Same for the vault page covering the code you touched — CI checks that one for you (Rule #18).
@@ -77,7 +88,7 @@ on 2026-08-19: existing `Connection::Wsl` workspaces still load and run,
 nothing creates new ones.
 
 Known not to work on macOS: in-app update, code signing / notarization.
-See FOLLOWUPS.
+See the hub (project `ymux`).
 
 ## The winmux → YMUX rename (2026-08-18)
 

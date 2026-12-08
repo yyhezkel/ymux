@@ -25,6 +25,11 @@ When starting a session, scan **Open** first. Surface anything that's been pendi
 
 ## Open
 
+### 2026-12-08 — How does the brief travel: printed block, `ymux brief` CLI call, or an LLM summary?
+- **Context:** Yossi, testing main at 7e78292e: the raw `[ymux-brief]` block shows at the end of every agent answer in the terminal. That is noise for whoever reads the pane. The Context Rail was redesigned the same day (prompt on top, an anchored brief card at the bottom, a brief-language setting). That change kept the transport as it is.
+- **Options:** (A) keep the printed block, parsed desktop-side from the Stop hook's `last_assistant_message`. It needs zero CLI changes and old remote CLIs keep working, but the block is visible in the answer. (B) the agent calls `ymux brief --task … --status …` (a tool call) instead of printing it. Nothing shows in the answer, but it needs a new CLI verb and an RPC, every remote must re-converge its CLI, and a tool call costs a turn step. (C) an automatic LLM summary per Stop. Agents need no cooperation, but it costs tokens and latency on every turn, which is the reason it was rejected on 2026-09-01.
+- **Status:** asked Yossi 2026-12-08, no answer yet. Nothing changed: the brief still travels as (A).
+
 ### 2026-11-10 — log writer on Windows still tells a rotated debug.log apart by length (D18, Windows half)
 - **Context:** D18 of the implicit-state-machine inventory. `write_to_current` in
   `crates/ymux-core/src/log_writer.rs` must notice that another process rotated
@@ -534,6 +539,12 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 ---
 
 ## Decided
+
+### 2026-12-07 — RTL: a table/box with Hebrew stays LTR (auto_per_line)
+- **Context:** Claude's box tables with Hebrew cells rendered broken in `auto_per_line`: the whole block went `dir="rtl"`, border rows mirrored (├ on the right) and the column bars floated to a different x on every row, because the browser lays an rtl row out as a bidi paragraph, not as cells (screenshot 2026-12-06).
+- **Options:** (1) table/box always LTR — grid kept, Hebrew in a cell still reversed correctly, label column stays on the left; (2) the same, only while Claude holds the pane; (3) keep the mirrored table and try to fix bar alignment (hard, maybe impossible in the DOM renderer).
+- **Decision:** (1), Yossi. Replaces the old "a Hebrew table flips entire" rule and breaks the remote-parity test for tables on purpose. Fences are unchanged (a fence with a Hebrew comment stays RTL). `force_rtl` is unchanged (it has no block grouping).
+- **Outcome:** branch `fix/rtl-table-grid-ltr`. Live check still open (Rule #14).
 
 ### 2026-11-22 — Grok transcript, cost, and resume
 - **Context:** Grok Build installs and drives the same hook gate as Claude. Its sessions are directories of `updates.jsonl`, not Claude jsonl. The statusline under `ymux-tools/statuslines/` stays as it is.

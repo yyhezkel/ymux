@@ -207,16 +207,15 @@ export function classifyRow(text: string): BlockRole {
  * RTL_DOMINANCE.
  *
  * Direction for a block:
- *   - Block holds Hebrew/Arabic  -> detectDirection over the block's joined
+ *   - Table/box block            -> LTR, always (2026-12-07)
+ *   - Fence holding Hebrew/Arabic -> detectDirection over the block's joined
  *     text, so the RTL_DOMINANCE rule sees the whole block at once
- *   - No RTL at all              -> inherit from the nearest resolved row
- *                                   BEFORE the block
- *   - Otherwise LTR (safe default)
+ *   - No RTL at all              -> LTR (Phase 94; no inheritance)
  *
- * The block heuristic keeps tables coherent: a table with a single Hebrew cell
- * renders RTL end-to-end (columns preserved from the user's perspective); a
- * pure-ASCII code fence stays LTR even if it happens to sit between Hebrew
- * paragraphs; a pure-ASCII BOX between Hebrew paragraphs flips RTL to match.
+ * The block heuristic keeps tables coherent: a table or box is ALWAYS LTR
+ * (2026-12-07 — an RTL paragraph cannot hold a grid; Hebrew inside a cell is
+ * still reversed correctly by the browser); a code fence follows its text, so
+ * one with a Hebrew comment is RTL and a pure-ASCII one is LTR.
  */
 export function detectRowDirections(
   rows: string[],
@@ -235,7 +234,7 @@ export function detectRowDirections(
   const hasRtl: boolean[] = rows.map((t) => HEBREW.test(t) || ARABIC.test(t));
 
   // 1. Identify block ranges.
-  const blocks: Array<{ start: number; end: number }> = [];
+  const blocks: Array<{ start: number; end: number; table: boolean }> = [];
   const inBlock = new Array<boolean>(n).fill(false);
   let i = 0;
   while (i < n) {
@@ -245,7 +244,7 @@ export function detectRowDirections(
       let j = i + 1;
       while (j < n && roles[j] !== "fence") j++;
       const end = j < n ? j : n - 1; // unterminated fence: run to end
-      blocks.push({ start: i, end });
+      blocks.push({ start: i, end, table: false });
       for (let k = i; k <= end; k++) inBlock[k] = true;
       i = end + 1;
       continue;
@@ -272,7 +271,7 @@ export function detectRowDirections(
         }
         break;
       }
-      blocks.push({ start, end });
+      blocks.push({ start, end, table: true });
       for (let k = start; k <= end; k++) inBlock[k] = true;
       i = end + 1;
       continue;
@@ -291,6 +290,19 @@ export function detectRowDirections(
     }
     if (!anyRtl) {
       unresolved.push(b);
+      continue;
+    }
+    // 2026-12-07: a TABLE/BOX is a grid, even with Hebrew in it. Under
+    // dir="rtl" the browser lays each row out as a bidi paragraph, not as
+    // cells: border rows mirror (├ lands on the right) and the padding
+    // spaces in each cell drift onto the Latin/number runs, so the column
+    // bars float to a different x on every row (Claude's "| שדה | ערך |"
+    // tables, Yossi's screenshot). Under dir="ltr" the grid stays where the
+    // program drew it and the browser still reverses each Hebrew run inside
+    // its cell. Cost: columns keep the program's order — label column on the
+    // left. Fences are untouched: a code block with a Hebrew comment is text.
+    if (b.table) {
+      for (let k = b.start; k <= b.end; k++) result[k] = "ltr";
       continue;
     }
     // 2026-08-19: the dominance rule (see RTL_DOMINANCE) is applied to the

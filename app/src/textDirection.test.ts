@@ -146,8 +146,8 @@ test("frame: stripping removes only the outer bars, keeping columns", () => {
 
 test("frame: a real table inside a frame still groups as a table", () => {
   // The block rule exists for this. Stripping the OUTER bars must not cost it:
-  // the table's own inner bars are what group it, and a Hebrew cell still
-  // drags the whole table RTL so its columns stay coherent.
+  // the table's own inner bars are what group it, and the whole table stays
+  // LTR (2026-12-07) so its columns stay a grid.
   const screen = [
     "Zellij  Tab #1",
     framedRow("| Name | \u05e2\u05e8\u05da |"),
@@ -159,7 +159,7 @@ test("frame: a real table inside a frame still groups as a table", () => {
     "Ctrl + <g> LOCK",
   ];
   const dirs = detectRowDirections(screen);
-  assert.deepEqual(dirs.slice(1, 4), [RTL, RTL, RTL], "the table flips entire");
+  assert.deepEqual(dirs.slice(1, 4), [LTR, LTR, LTR], "the table stays a grid");
   assert.deepEqual(dirs.slice(4, 7), [LTR, LTR, LTR], "the prose below does not");
 });
 
@@ -246,7 +246,9 @@ test("remote parity: whole-screen row pass matches main's, block rules included"
   // pure-ASCII rows inside an RTL block -- covered by the block tests above.
   assert.equal(mine.length, screen.length);
   assert.equal(mine[0], LTR, "pure-Latin shell line");
-  assert.deepEqual(mine.slice(1, 4), [RTL, RTL, RTL], "Hebrew table flips entire");
+  // 2026-12-07: a deliberate break from main — Yossi chose the grid over the
+  // mirrored table, because an rtl table row cannot keep its column bars.
+  assert.deepEqual(mine.slice(1, 4), [LTR, LTR, LTR], "Hebrew table stays a grid");
   assert.deepEqual(mine.slice(5, 8), [RTL, RTL, RTL], "fence with a Hebrew comment");
   assert.equal(mine[8], RTL, "Hebrew prose with a port number");
   assert.equal(mine[9], RTL, "status row: main's answer, and remote gets main's");
@@ -289,13 +291,13 @@ test("dominance: block vote uses the whole block, not one row", () => {
   assert.deepEqual(detectRowDirections(rows, true), [LTR, LTR, LTR, LTR]);
 });
 
-test("dominance: a Hebrew box still flips entire", () => {
+test("dominance: a Hebrew box stays a grid too", () => {
   const rows = [
     "┌──────┐",
     "│ שלום │",
     "└──────┘",
   ];
-  assert.deepEqual(detectRowDirections(rows, true), [RTL, RTL, RTL]);
+  assert.deepEqual(detectRowDirections(rows, true), [LTR, LTR, LTR]);
 });
 
 
@@ -332,13 +334,13 @@ test("classifyRow: pure text is content", () => {
 
 // The 6 mandated block-aware cases from the brief.
 
-test("Test 1: pure Hebrew table -> all rows RTL", () => {
+test("Test 1: pure Hebrew table -> all rows LTR (a grid, 2026-12-07)", () => {
   const rows = [
     "| שם | ערך |",
     "|----|-----|",
     "| א  | 1   |",
   ];
-  assert.deepEqual(detectRowDirections(rows), ["rtl", "rtl", "rtl"]);
+  assert.deepEqual(detectRowDirections(rows), ["ltr", "ltr", "ltr"]);
 });
 
 test("Test 2: pure ASCII table -> all rows LTR", () => {
@@ -350,13 +352,13 @@ test("Test 2: pure ASCII table -> all rows LTR", () => {
   assert.deepEqual(detectRowDirections(rows), ["ltr", "ltr", "ltr"]);
 });
 
-test("Test 3: mixed table (Hebrew in one cell) -> all rows RTL", () => {
+test("Test 3: mixed table (Hebrew in one cell) -> all rows LTR", () => {
   const rows = [
     "| Name | ערך |",
     "|------|-----|",
     "| a    | 1   |",
   ];
-  assert.deepEqual(detectRowDirections(rows), ["rtl", "rtl", "rtl"]);
+  assert.deepEqual(detectRowDirections(rows), ["ltr", "ltr", "ltr"]);
 });
 
 test("Test 4: Hebrew paragraph -> ASCII box -> Hebrew paragraph: the box stays LTR (Phase 94)", () => {
@@ -534,4 +536,20 @@ test("force_rtl outranks the suppress path that would blank auto_per_line", () =
   const knobs = { auto: false, suppress: true, dominance: true };
   assert.deepEqual(rowDirections("auto_per_line", rows, knobs), [LTR]);
   assert.deepEqual(rowDirections("force_rtl", rows, knobs), [RTL]);
+});
+
+test("Claude's box table with Hebrew cells stays a grid; the prose around it stays RTL", () => {
+  // Yossi's screenshot, 2026-12-06: under rtl the border rows mirrored and
+  // the column bars floated to a different x on every row.
+  const rows = [
+    "שינוי השם עדיין מחכה לאישור של מטא.",
+    "┌──────────────┬──────────────────────────────────────┐",
+    "│ מספר         │ +972 55-285-6004 (999322499941167)   │",
+    "├──────────────┼──────────────────────────────────────┤",
+    "│ מצב המספר    │ CONNECTED, איכות GREEN, LIVE         │",
+    "└──────────────┴──────────────────────────────────────┘",
+    "לבדוק שוב מחר?",
+  ];
+  assert.deepEqual(detectRowDirections(rows), [RTL, LTR, LTR, LTR, LTR, LTR, RTL]);
+  assert.deepEqual(detectRowDirections(rows, true), [RTL, LTR, LTR, LTR, LTR, LTR, RTL]);
 });

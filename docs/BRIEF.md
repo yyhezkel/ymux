@@ -42,6 +42,14 @@ Rules the desktop parser enforces / tolerates:
 - `ask` should never appear without `rec` — a question with no recommendation
   dumps the work back on the user.
 
+**Language of the values.** Settings → General → Briefing → *Brief language*
+(`settings.brief.values_lang`: `auto`, the default, or `he` / `en`). The setting
+works at the source. With `he` or `en`, `context.inject` adds one line after the
+protocol block (`context_store::lang_rule`) that tells the agent to write every
+VALUE in that language and to keep the keys and the `status` words in English,
+exactly as written. `auto` adds nothing. It applies to sessions that start after
+the change, and only while *Teach sessions the brief format* is on.
+
 No block? The desktop synthesizes a **degraded** brief (status `done`, delta =
 first line of the message) and never invents an `ask`.
 
@@ -78,7 +86,8 @@ session ✅ closed.
 
 - **Context Rail** (Ctrl+Shift+K, Phase 105) — every brief also lands, one
   line per turn, in its Claude session's persisted log, next to the session's
-  first prompt. See `docs/CONTEXT.md`.
+  first and latest prompts. The latest brief is shown as a card anchored at the
+  bottom of the rail, under "What you sent". See `docs/CONTEXT.md`.
 
 ## How an agent learns the format
 

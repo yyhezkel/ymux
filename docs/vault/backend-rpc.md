@@ -197,7 +197,8 @@ log line — log lines carry pane id + flags, never text. `BriefStatus` also der
 
 The persisted counterpart of `AppState.briefs`: one record per Claude Code
 **session id**, not per pane — `SessionContext { session_id, ws_id, pane_id, cwd,
-first_prompt (clip 2000), first_prompt_ms, goal, done_when, log ≤ 200 LogEntry,
+first_prompt (clip 2000), first_prompt_ms, last_prompt (clip 2000)?,
+last_prompt_ms?, goal, done_when, log ≤ 200 LogEntry,
 version }` (`goal` / `done_when`: last non-empty brief value wins, in
 `append_turn`), a
 `LogEntry` being `{ ts_ms, kind: turn|closed, status: BriefStatus, task, delta,
@@ -209,8 +210,9 @@ app, HookOrigin, HookEvent)`. The origin is read once above the `match`:
 verbatim, so these are Claude Code's own fields; a hook with no session id is a
 no-op), the **resolved** pane, and `find_workspace_for_pane` on it (only for the
 three subkinds). `user-prompt-submit` → `Prompt` sets `first_prompt` **only while
-empty** and writes only when that or the placement changed (every prompt passes
-through here); `stop` → `Stop(&brief)` appends a `turn` line from the same
+empty** and ALWAYS overwrites `last_prompt` (`set_last_prompt`; a blank prompt is
+ignored), so every non-blank prompt is a write since 2026-12-08 (the rail's "What
+you sent"); `last_activity_ms` counts `last_prompt_ms` too; `stop` → `Stop(&brief)` appends a `turn` line from the same
 `PaneBrief` the Queue gets, degraded included; `session-end` → `End(reason)`
 appends `closed` with Claude Code's `reason` enum as delta and the last task.
 Each write emits `context:changed {session_id, ws_id}`. Failure is a `log_warn`
@@ -235,7 +237,9 @@ parts: the context (`context_for_hook`, skipped when
 (`with_protocol`, skipped when `settings.brief.inject_protocol` is false; default
 on). `with_protocol` appends `BRIEF_PROTOCOL` (`include_str!` of
 `app/src/brief-protocol.txt`, the same file as the Queue's `BRIEF_SNIPPET`) after
-a blank line, outside `INJECT_MAX_BYTES`. With an empty context the block is the
+a blank line, outside `INJECT_MAX_BYTES`, plus one `lang_rule(values_lang)` line
+when `settings.brief.values_lang` is `he` / `en` ("write every brief VALUE in …,
+keys and status words stay as shown"; `auto`/unknown adds nothing). With an empty context the block is the
 whole answer, so `clear` and an empty `startup` get it too. `context_for_hook`
 reads this session's
 record, the pane's workspace (falling back to the record's `ws_id`) and that
