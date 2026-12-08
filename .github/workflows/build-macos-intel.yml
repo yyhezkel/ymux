@@ -42,13 +42,9 @@
 # ci-windows does (cargo test, tsc, frontend build) BEFORE bundling, and
 # asserts the frontend is embedded afterwards (CLAUDE.md Rule #13).
 #
-# On pull_request it runs ONLY those gates: the .app bundle, dmg, signing
-# and notarisation steps are skipped (if: github.event_name !=
-# 'pull_request'), because a PR needs "the mac arms compile and pass
-# tests", not a distributable — the full release path still runs on every
-# push to main and on workflow_dispatch, so a bundle-stage break surfaces
-# one run after merge at the latest. Measured before the split: the intel
-# leg cost every PR ~7 min, ~3 of them bundling.
+# The pull_request-only gating (if: github.event_name != 'pull_request')
+# is kept in the steps but is dormant: since 2026-12-08 the workflow runs
+# only on workflow_dispatch and v* tags, both of which take the full bundle path.
 #
 # Ordering note, same shape as ci-windows: the mac host CLI must be staged
 # into src-tauri/resources/ymux-cli before any cargo step, because
@@ -58,30 +54,17 @@
 # the job itself is no longer Intel-only.
 name: build-macos
 
+# Since 2026-12-08 (Yossi) the mac build no longer runs on PRs or on push
+# to main. It runs on a v* release tag, so every release is built and
+# gated for macOS too, and by hand: dispatch it when a change touches the
+# cfg(target_os = "macos") / cfg(not(windows)) arms:
+#   gh workflow run build-macos-intel.yml --ref <branch>
+# Between tags nothing compiles those arms, so a mac break surfaces at the
+# next tag or manual run.
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    # Bookkeeping-only changes prove nothing here. docs/** is NOT listed —
-    # ci-windows owns the vault gate, but keeping the two filters identical
-    # means a PR either triggers both workflows or neither. Safe because
-    # main has no required checks.
-    paths-ignore:
-      - 'PROGRESS*.txt'
-      - 'FOLLOWUPS.md'
-      - 'FOLLOWUPS-ARCHIVE.md'
-      - 'BACKLOG.md'
-      - 'README*.md'
-      - '.claude/**'
   push:
-    branches: [main]
-    paths-ignore:
-      - 'PROGRESS*.txt'
-      - 'FOLLOWUPS.md'
-      - 'FOLLOWUPS-ARCHIVE.md'
-      - 'BACKLOG.md'
-      - 'README*.md'
-      - '.claude/**'
+    tags: ["v*"]
 
 # A new push to the same branch makes the previous run pointless.
 concurrency:
