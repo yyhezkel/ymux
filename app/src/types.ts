@@ -168,6 +168,14 @@ export interface TmuxSessionInfo {
    *  snapshot, so it can be stale. Feeds no backend verdict; the overview's
    *  "This folder" view uses it only for a row with no live `cwd`. */
   owner_cwd?: string;
+  /** 2026-12-08: tmux `#{pane_current_path}` of the session's active pane —
+   *  where its shell is NOW (`cwd` is where it started, often `~`). Absent on
+   *  zellij and on the Go daemon's list. Read only by the overview's
+   *  "This folder" view and grouping (`sessionScope.ts`). */
+  pane_cwd?: string;
+  /** 2026-12-08: the Claude session's cwd from session-meta (hook payload).
+   *  Same role as `pane_cwd`. */
+  claude_cwd?: string;
 }
 
 /** Phase 90: one row of `sessions_overview_summarize`. Mirrors

@@ -4,6 +4,7 @@
 
 import { backend } from "./backend";
 import { createLogger } from "./logger";
+import { quoteFamily } from "./fontFamily";
 
 /** Rule #9: the unified logger, not console.*. */
 const rtlLog = createLogger("SETTINGS");
@@ -731,22 +732,6 @@ function applyWebFont(url: string): void {
   document.head.appendChild(link);
 }
 
-function quoteFamily(family: string): string {
-  // Wrap with single quotes if the family has a space and isn't already
-  // quoted; append safe fallbacks so a missing font doesn't break layout.
-  const trimmed = family.trim();
-  const isMono =
-    /mono|consolas|cascadia|courier|menlo|fira|jetbrains|iosevka|hack|source code|lucida console/i.test(
-      trimmed
-    );
-  const head = trimmed && !/[",']/.test(trimmed) && /\s/.test(trimmed)
-    ? `"${trimmed}"`
-    : trimmed;
-  const fallback = isMono
-    ? '"Cascadia Mono", "JetBrains Mono", Consolas, "YMUX Mono", ui-monospace, monospace'
-    : '-apple-system, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif';
-  return `${head}, ${fallback}`;
-}
 
 // Minimal hex color blender (#rrggbb only). Best-effort — non-hex values
 // pass through unchanged, which still works because CSS will fall back
