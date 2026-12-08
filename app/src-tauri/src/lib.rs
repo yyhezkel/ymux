@@ -3752,6 +3752,8 @@ fn parse_zellij_sessions(text: &str) -> Vec<TmuxSessionInfo> {
             foreign: None,
             pane_ids: Vec::new(),
             owner_cwd: None,
+            pane_cwd: None,
+            claude_cwd: None,
         });
     }
     // Newest first, matching parse_tmux_sessions' ordering contract.
@@ -3773,6 +3775,7 @@ fn apply_session_meta(sessions: &mut [TmuxSessionInfo], meta_text: &str) {
             s.auto_name = m.auto_name.clone();
             s.claude_session_id = m.claude_session_id.clone();
             s.origin = m.origin.clone();
+            s.claude_cwd = m.cwd.clone();
         }
     }
 }
@@ -10155,6 +10158,18 @@ pub(crate) struct TmuxSessionInfo {
     /// verdict — `owned` / `in_cwd` / `foreign` never read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_cwd: Option<String>,
+    /// 2026-12-08: tmux `#{pane_current_path}` — the cwd of the active pane
+    /// of the session's current window, the 7th list field. `session_path` is
+    /// where the session STARTED (often `~`); this is where its shell is
+    /// now. `None` on zellij and on a pre-7-field answer. Feeds no backend
+    /// verdict; the overview's "This folder" view reads it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pane_cwd: Option<String>,
+    /// 2026-12-08: the Claude session's cwd from `session-meta.json` (the
+    /// hook payload's `cwd`, Phase 104). Same role as `pane_cwd`: an exact
+    /// folder for the overview's "This folder" view, no backend verdict.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claude_cwd: Option<String>,
 }
 
 /// 2026-08-24: where a session belongs, when it is not here.
@@ -10214,6 +10229,11 @@ struct SessionMetaEntryMirror {
     label: Option<String>,
     #[serde(default)]
     origin: Option<String>,
+    /// Phase 104 (CLI): the Claude session's working directory, from the
+    /// hook payload. 2026-12-08: read so the overview's "This folder" view
+    /// can place a session whose tmux `session_path` is just `~`.
+    #[serde(default)]
+    cwd: Option<String>,
 }
 
 /// Phase 23.F: enumerate the tmux sessions live on a workspace's
@@ -10673,7 +10693,7 @@ async fn probe_ssh_session_live(
 /// `tmux list-sessions -F` format shared by every list path (SSH, WSL,
 /// local unix) — one line per session, parsed by `parse_tmux_sessions`.
 const TMUX_LIST_FORMAT: &str =
-    "#{session_name}|#{session_created}|#{session_attached}|#{session_windows}|#{session_last_attached}|#{session_path}";
+    "#{session_name}|#{session_created}|#{session_attached}|#{session_windows}|#{session_last_attached}|#{session_path}|#{pane_current_path}";
 /// Separator between the session list and the appended session-meta JSON.
 const TMUX_META_MARKER: &str = "<<<YMUX_META>>>";
 
@@ -10793,6 +10813,15 @@ fn parse_tmux_sessions(text: &str) -> Vec<TmuxSessionInfo> {
             foreign: None,
             pane_ids: Vec::new(),
             owner_cwd: None,
+            // 2026-12-08: the 7th field, same `get` + empty-is-unknown rule
+            // as `cwd`. tmux resolves pane formats in list-sessions against
+            // the current window's active pane.
+            pane_cwd: parts
+                .get(6)
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string()),
+            claude_cwd: m.and_then(|m| m.cwd.clone()).filter(|s| !s.is_empty()),
         });
     }
     out.sort_by(|a, b| b.last_attached.max(b.created).cmp(&a.last_attached.max(a.created)));
@@ -15312,12 +15341,42 @@ mod tmux_list_parse_tests {
     }
 
     #[test]
-    fn format_has_six_pipe_separated_fields() {
+    fn format_has_seven_pipe_separated_fields() {
         // 2026-08-23: six, not five — `#{session_path}` was appended so the
-        // picker can scope a list to a project folder.
-        assert_eq!(TMUX_LIST_FORMAT.split('|').count(), 6);
+        // picker can scope a list to a project folder. 2026-12-08: seven —
+        // `#{pane_current_path}`, because `session_path` is often just `~`.
+        assert_eq!(TMUX_LIST_FORMAT.split('|').count(), 7);
         assert!(TMUX_LIST_FORMAT.starts_with("#{session_name}"));
-        assert!(TMUX_LIST_FORMAT.ends_with("#{session_path}"));
+        assert!(TMUX_LIST_FORMAT.contains("|#{session_path}|"));
+        assert!(TMUX_LIST_FORMAT.ends_with("#{pane_current_path}"));
+    }
+
+    #[test]
+    fn pane_cwd_and_claude_cwd_are_parsed() {
+        // The club repro: the session started in `~`, its shell and Claude
+        // run in the project. Both exact folders reach the overview.
+        let text = format!(
+            "dev-5-3|1|0|1|2|/home/runner|/home/runner/club
+{TMUX_META_MARKER}
+{}",
+            r#"{"sessions":{"dev-5-3":{"cwd":"/home/runner/club/app"}}}"#
+        );
+        let s = parse_tmux_sessions(&text).pop().expect("one session");
+        assert_eq!(s.cwd.as_deref(), Some("/home/runner"));
+        assert_eq!(s.pane_cwd.as_deref(), Some("/home/runner/club"));
+        assert_eq!(s.claude_cwd.as_deref(), Some("/home/runner/club/app"));
+    }
+
+    #[test]
+    fn six_field_answer_has_no_pane_cwd() {
+        // An answer without the 7th field (or an empty one) is unknown.
+        let s = parse_tmux_sessions("a|1|0|1|2|/srv/x
+").pop().expect("one");
+        assert_eq!(s.pane_cwd, None);
+        assert_eq!(s.claude_cwd, None);
+        let s = parse_tmux_sessions("a|1|0|1|2|/srv/x|
+").pop().expect("one");
+        assert_eq!(s.pane_cwd, None);
     }
 
     #[test]
