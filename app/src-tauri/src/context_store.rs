@@ -693,8 +693,8 @@ pub(crate) fn lang_rule(lang: &str) -> Option<&'static str> {
         ),
         "en" => Some(
             "Language: write every brief VALUE in English, even when the \
-             conversation is in another language. Keys and status words stay \
-             exactly as shown.",
+             conversation is in another language. Keep the keys and the status \
+             words (working, waiting-for-you, stuck, done) exactly as shown.",
         ),
         _ => None,
     }
