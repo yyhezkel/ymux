@@ -8186,3 +8186,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Why: after #127 Yossi's 7-column tmux table still had drifting bars, reversed multi-word cells, shifted ✅ rows and a stray mark past the last column. Root causes: inline-block spans (atomic to bidi) + V6 width table counting ✅ as 1.
   Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
   Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.
+
+[2026-12-08] Agent children design (subagents / agent teams / headless claude -p) -> docs/AGENT-CHILDREN.md
+  Task: verify live how Claude Code child agents reach ymux, check ymux today, design the handling.
+  Live on s5 (Claude Code 2.1.339, private `tmux -L agentexp`, metadata-only hook logger, ymux hooks excluded, all experiment files/teams/transcripts deleted after): subagent + in-process teammate hooks carry the parent session_id + agent_id and end on SubagentStop (not registered by ymux -> safe); split-pane teammates (teammateMode auto|tmux inside tmux split the CURRENT window, set pane-border-status) and `claude -p` children are their own sessions, inherit YMUX_PANE_ID and fire Stop -> overwrite the pane's brief/light/session (rpc_server.rs:1520, :1654). Hub Y-2693 (P1). Unset teammateMode in 2.1.339 = in-process even inside tmux; the 2.1.121 bundle defaulted to auto.
+  Files: docs/AGENT-CHILDREN.md (new), docs/DECISIONS.md (Open entry), PROGRESS.txt
+  Result: design only, no code. Note: s5's SSH host key had changed; replaced in known_hosts with Yossi's OK (fingerprint SHA256:+bkCPzl...).

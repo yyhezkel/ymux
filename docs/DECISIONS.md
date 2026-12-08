@@ -25,6 +25,14 @@ When starting a session, scan **Open** first. Surface anything that's been pendi
 
 ## Open
 
+### 2026-12-08 — Agent children: pin `teammateMode: in-process`, or adopt Claude's tmux panes?
+- **Context:** Claude Code can start three kinds of child agent: subagents, agent-team teammates, and `claude -p`. This was checked live on s5 with Claude Code 2.1.339. Inside tmux, `teammateMode: auto` or `tmux` splits the ymux-owned tmux window and sets window options. Split-pane teammates and `claude -p` children are separate sessions. They inherit `YMUX_PANE_ID` and overwrite the pane's brief and light (bug Y-2693). The full write-up is `docs/AGENT-CHILDREN.md`.
+- **Options:**
+  - (A) `setup-hooks` writes `teammateMode: "in-process"` into `~/.claude/settings.json`, only when the key is absent. That matches 2.1.339's own default and guards older builds, whose default is `auto`. Teammates then arrive as SubagentStart/Stop, and the Activity panel shows them under their parent.
+  - (B) Adopt Claude's panes. Either model the tmux panes inside a ymux pane and mirror each teammate into its own ymux pane, or have ymux launch the teammates itself via `CLAUDE_CODE_TEAMMATE_COMMAND`.
+  - (C) Leave the mode alone and only fix attribution.
+- **Status:** the recommendation is A. The attribution fix (section (c), phase 1 of the doc) is needed whichever option is chosen. B is deferred until agent teams leave experimental: the upstream default has already changed once. The choice between A and C is Yossi's.
+
 ### 2026-12-08 — How does the brief travel: printed block, `ymux brief` CLI call, or an LLM summary?
 - **Context:** Yossi, testing main at 7e78292e: the raw `[ymux-brief]` block shows at the end of every agent answer in the terminal. That is noise for whoever reads the pane. The Context Rail was redesigned the same day (prompt on top, an anchored brief card at the bottom, a brief-language setting). That change kept the transport as it is.
 - **Options:** (A) keep the printed block, parsed desktop-side from the Stop hook's `last_assistant_message`. It needs zero CLI changes and old remote CLIs keep working, but the block is visible in the answer. (B) the agent calls `ymux brief --task … --status …` (a tool call) instead of printing it. Nothing shows in the answer, but it needs a new CLI verb and an RPC, every remote must re-converge its CLI, and a tool call costs a turn step. (C) an automatic LLM summary per Stop. Agents need no cooperation, but it costs tokens and latency on every turn, which is the reason it was rejected on 2026-09-01.
