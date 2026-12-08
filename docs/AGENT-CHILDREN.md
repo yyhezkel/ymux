@@ -1,7 +1,7 @@
 # Agent children: subagents, agent teams, headless `claude -p`
 
-**Status:** design, 2026-12-08. Nothing here is implemented. The open choice is logged in
-`docs/DECISIONS.md` § Open ("Agent children"). The bug in § 3.1 is hub item **Y-2693** (P1).
+**Status:** design, 2026-12-08. Nothing here is implemented. Yossi chose option (a), pinning
+`in-process` (`docs/DECISIONS.md` § Decided, "Agent children"). The bug in § 3.1 is hub item **Y-2693** (P1).
 
 A Claude Code session in a ymux pane can start other agents. They reach ymux in four ways:
 
@@ -163,7 +163,7 @@ It does not model the panes inside a tmux window.
 
 ## 5. Recommendations
 
-### (a) Pin `in-process`; do not adopt panes
+### (a) Pin `in-process`; do not adopt panes — **decided 2026-12-08**
 
 `setup-hooks` already runs on every connect and in the local wizard. Have it write
 `"teammateMode": "in-process"` into `~/.claude/settings.json` **only when the key is
