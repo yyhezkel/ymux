@@ -626,6 +626,18 @@ function App() {
   const cycleSidebarMode = () => {
     setSidebarMode(sidebarMode() === "full" ? "icons" : "full");
   };
+  // The sidebar's search box (Sidebar hands it over via `searchInputRef`).
+  // It exists only in full mode, so from the icons strip the shortcut widens
+  // the rail first and focuses once Solid has mounted the box.
+  let sidebarSearchEl: HTMLInputElement | undefined;
+  const focusSidebarSearch = () => {
+    if (sidebarMode() !== "full") setSidebarMode("full");
+    queueMicrotask(() => {
+      if (!sidebarSearchEl?.isConnected) return;
+      sidebarSearchEl.focus();
+      sidebarSearchEl.select();
+    });
+  };
   createEffect(() => {
     try {
       localStorage.setItem(SIDEBAR_W_KEY, String(sidebarWidth()));
@@ -3801,6 +3813,7 @@ function App() {
       e.preventDefault();
       cycleSidebarMode();
     } },
+    { id: "focus_sidebar_search", run: (e) => { e.preventDefault(); focusSidebarSearch(); } },
     { id: "toggle_notes", run: (e) => { e.preventDefault(); setShowNotes((v) => !v); } },
     { id: "toggle_settings", run: (e) => { e.preventDefault(); setShowSettings((v) => !v); } },
     { id: "new_workspace", run: (e) => { e.preventDefault(); openNewWorkspace(); } },
@@ -4936,6 +4949,7 @@ function App() {
           onOpenPortsGlobal={() => void armWorkspaceConnection().then(() => setShowPortsWindow(true))}
           mode={sidebarMode()}
           onSetMode={setSidebarMode}
+          searchInputRef={(el) => { sidebarSearchEl = el; }}
           widthPx={sidebarPx()}
         />
       </ErrorBoundary>

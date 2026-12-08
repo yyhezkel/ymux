@@ -65,7 +65,7 @@ window only knows its sid; `PopoutTerminal` reads it to arm the tmux wheel proxy
 Every one of those `localStorage` writes (font-size seed, pane id, profile) is individually
 try/caught and `log.warn`ed, so a quota error never prevents `popout_pane` from running.
 
-## `App.tsx` (5,916) — one component, ~50 signals
+## `App.tsx` (6,109) — one component, ~50 signals
 
 `triggerHooksUpdate` runs `"$HOME/.ymux/bin/ymux" setup-hooks` through
 `ssh_exec_in_workspace` (full path: a non-login exec does not load the rc PATH entry).
@@ -200,7 +200,7 @@ Ctrl+Shift+I blocker near line 3184 is deliberate and survives the `devtools` Ca
 feature: the main window opts out of inspection because it renders live PTY output;
 only the workspace Browser webview is inspectable (`frontend-panes.md` § Browser).
 
-## `Sidebar.tsx` (1,364)
+## `Sidebar.tsx` (1,454)
 
 Workspace tree with groups, nesting and pinned project folders (Phase 91.F: worktree
 stubs moved to the Diff pane, so a folder shows only its child workspaces).
@@ -256,6 +256,23 @@ never hide what you are looking at), or if a descendant qualifies — so a serve
 its live folder child. Applied to the ungrouped list, each group's members (a group with
 none left is hidden, the count shows the visible number) and the children inside a
 subtree; `.sidebar-live-empty` says so when nothing at all is live.
+
+**The search box** (`.sidebar-search-input`, full mode only, hidden while the list is
+empty) sits under the header and narrows the same three places through the same
+`rowVisible`, now `(!liveOnly() || isLiveTree(w)) && matchesSearch(w)`. A match is a
+case-insensitive substring of the row's name, its `cardInfo` title or its cwd; a row
+stays when it matches, when an ancestor does (`ancestorMatches`, walking `parent_id`
+through the `byId` memo — search a folder and see its screens) or when a descendant does
+(`descendantMatches`, depth-capped like `isLiveTree` — a screen keeps its headers). While
+a query is set, collapsed headers and groups render open (`!w.is_collapsed ||
+searching()`) so a match is never counted but hidden; collapse state itself is not
+touched. Esc clears the query, a second Esc blurs, and the handler stops propagation so
+App's bare-Escape dismissal (un-maximize) never sees it. The query is a plain signal,
+deliberately not persisted — a stale filter on the next launch would read as lost
+workspaces. Empty result → `.sidebar-live-empty` with `sidebar.search.empty`. The box
+hands itself to App through the `searchInputRef` prop; App's `focus_sidebar_search`
+binding (Ctrl+Shift+F) calls `focusSidebarSearch`, which widens an icons rail to full
+first and focuses + selects on the next microtask, once the box has mounted.
 
 The workspace right-click menu is a fixed-position `.ws-menu` whose items all funnel
 through one `onAction(id, action)` prop with a closed string union — rename, edit,
