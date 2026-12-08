@@ -83,6 +83,98 @@ function isolateGridCells(row: HTMLElement, text: string): void {
   row.replaceChildren(...out);
 }
 
+/**
+ * 2026-12-08, natural-width mode (see naturalGrid.ts for the why): put one
+ * table row back on the grid. `text` is the row's painted text and `col` the
+ * grid column of each of its UTF-16 units (from the buffer line). Each bar
+ * becomes an inline-block one cell wide, each cell an inline-block exactly
+ * `cols × cw` wide holding only the cell's text (padding dropped — the box
+ * keeps half a cell of margin per side instead), `dir` from its first strong
+ * character so Hebrew sits right and Latin left, clipped with an ellipsis.
+ * The tail after the last bar is left as it is.
+ *
+ * Idempotent, like isolateGridCells: a row that already holds its boxes is
+ * left alone; xterm re-rendering it drops them and the next pass rebuilds.
+ */
+/** The text a pinned row was built from: pinning drops the cells' padding,
+ *  so the row's own textContent no longer says what xterm painted. */
+const g_pinnedText = new WeakMap<HTMLElement, string>();
+
+function pinNaturalRow(row: HTMLElement, text: string, col: number[], cw: number): void {
+  if (row.querySelector(":scope > [data-ymux-pin-slot]")) return;
+  const slots = pinSlots(text, col);
+  if (!slots) return;
+  const spans = Array.from(row.children) as HTMLElement[];
+  if (spans.some((el) => el.tagName !== "SPAN" || el.childElementCount > 0)) return;
+  const plan = splitSpansAtCells(
+    spans.map((el) => el.textContent ?? ""),
+    slots.map((s) => ({ start: s.from, end: s.to, dir: s.dir })),
+  );
+  const boxes = new Map<number, HTMLElement>();
+  const boxFor = (k: number): HTMLElement => {
+    let box = boxes.get(k);
+    if (box) return box;
+    const s = slots[k];
+    box = document.createElement("span");
+    box.setAttribute("data-ymux-pin-slot", s.kind);
+    const st = box.style;
+    st.display = "inline-block";
+    st.boxSizing = "border-box";
+    st.width = `${s.cols * cw}px`;
+    st.overflow = "hidden";
+    st.whiteSpace = "pre";
+    st.verticalAlign = "top";
+    if (s.kind === "cell") {
+      box.setAttribute("dir", s.dir);
+      st.textAlign = "start";
+      st.textOverflow = "ellipsis";
+      // Half a cell of margin per side: the program padded with one space,
+      // and natural Hebrew is often wider than its cell count.
+      if (s.cols >= 3) st.paddingInline = `${cw / 2}px`;
+    }
+    boxes.set(k, box);
+    return box;
+  };
+  const out: Node[] = [];
+  let off = 0;
+  let lastBox = -1;
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i];
+    const whole = span.textContent ?? "";
+    const pieces = plan[i];
+    if (pieces.length === 0) {
+      // An empty span (the cursor on a blank cell): keep it where it sits.
+      if (lastBox >= 0) boxFor(lastBox).appendChild(span);
+      else out.push(span);
+      continue;
+    }
+    for (const p of pieces) {
+      const k = p.cell;
+      const s = k >= 0 ? slots[k] : null;
+      if (!s || s.kind === "tail") {
+        const node = pieces.length > 1 ? (span.cloneNode(false) as HTMLElement) : span;
+        if (pieces.length > 1) node.textContent = whole.slice(p.from, p.to);
+        out.push(node);
+        lastBox = -1;
+        continue;
+      }
+      if (!boxes.has(k)) out.push(boxFor(k));
+      lastBox = k;
+      // Only the cell's own text goes in; its padding is the box's margin.
+      const a = Math.max(off + p.from, s.cStart);
+      const b = Math.min(off + p.to, s.cEnd);
+      if (a >= b) continue;
+      const node = span.cloneNode(false) as HTMLElement;
+      node.textContent = whole.slice(a - off, b - off);
+      node.style.display = "inline";
+      boxFor(k).appendChild(node);
+    }
+    off += whole.length;
+  }
+  g_pinnedText.set(row, text);
+  row.replaceChildren(...out);
+}
+
 /** Undo {@link isolateGridCells} on a row that is no longer `ltr-grid` but
  *  that xterm has not re-rendered. The cut spans stay cut — harmless. */
 function unisolateGridCells(row: HTMLElement): void {
@@ -107,6 +199,7 @@ import type { RtlProfileKind } from "./types";
 import { t } from "./i18n";
 import { menuCopyText } from "./termMenuCopy";
 import { isolateAwareV6, ISOLATE_AWARE_UNICODE_VERSION } from "./unicodeIsolates";
+import { isProportionalWidths, pinKind, pinSlots, rowColumns, type BufferCell } from "./naturalGrid";
 
 // Phase 62.B (item J): parse a `file://` URI (as emitted in Claude Code's
 // OSC 8 hyperlinks, e.g. `file:///home/runner/.env.prod`) into the bare
@@ -389,15 +482,64 @@ function validFontFamily(family: string): string {
   return DEFAULT_FONT_FAMILY;
 }
 
+/**
+ * 2026-12-08: does `family` resolve to a proportional face? Measured, not
+ * guessed from the name, so any font picked in Settings works (Calibri,
+ * Rubik, Assistant, Alef, Noto Sans/Serif Hebrew…) and a list whose first
+ * face is missing is judged by the face that actually paints.
+ */
+function fontIsProportional(family: string, px: number): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx) return false;
+    ctx.font = `${px}px ${family}`;
+    return isProportionalWidths(
+      ctx.measureText("iiiiiiiiii").width,
+      ctx.measureText("WWWWWWWWWW").width,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Natural-width mode is on: the configured family is proportional. */
+let g_natural = false;
+
+/** The family xterm itself measures and lays its grid out in. In natural
+ *  mode that is the monospace stack; the rows paint `g_fontFamily` via CSS
+ *  (`.ymux-natural` in App.css). Measure and paint stay one font for every
+ *  glyph xterm positions: the grid, the bars and the border rows. */
+function xtermFamily(): string {
+  if (g_natural) return DEFAULT_FONT_FAMILY;
+  return g_fontFamily ?? DEFAULT_FONT_FAMILY;
+}
+
 export function setTerminalFont(family: string, sizePt: number): void {
   const px = Math.max(8, Math.round(sizePt * PT_TO_PX));
   family = validFontFamily(family);
   g_fontFamily = family;
   g_fontSizePx = px;
+  g_natural = fontIsProportional(family, px);
+  termLog.info(`terminal font mode=${g_natural ? "natural" : "grid"}`);
+  // A face that is still loading measures as its fallback; judge again once
+  // it has loaded, and re-apply only if the answer changed.
+  if (typeof document !== "undefined" && document.fonts?.load) {
+    void document.fonts.load(`${px}px ${family}`).then(() => {
+      if (g_fontFamily !== family || g_fontSizePx !== px) return;
+      const again = fontIsProportional(family, px);
+      if (again !== g_natural) {
+        g_natural = again;
+        termLog.info(`terminal font mode=${g_natural ? "natural" : "grid"} (after load)`);
+        for (const ti of g_terminals) ti.applyNaturalMode();
+      }
+    }).catch(() => {});
+  }
   for (const ti of g_terminals) {
     try {
       ti.logFontSwap("before");
-      ti.term.options.fontFamily = family;
+      ti.applyNaturalMode(false);
+      ti.term.options.fontFamily = xtermFamily();
       ti.term.options.fontSize = px;
       ti.fitAndResize();
       ti.term.refresh(0, ti.term.rows - 1);
@@ -908,6 +1050,95 @@ export class TerminalInstance {
     this.applyRowDirections(true);
   }
 
+  /** 2026-12-08: the container class and CSS variables natural-width mode
+   *  paints with (`.ymux-natural` rules in App.css). */
+  private syncNaturalClass(): void {
+    const st = this.container.style;
+    if (g_natural && g_fontFamily) {
+      this.container.classList.add("ymux-natural");
+      st.setProperty("--ymux-term-natural", g_fontFamily);
+      st.setProperty("--ymux-term-mono", DEFAULT_FONT_FAMILY);
+    } else {
+      this.container.classList.remove("ymux-natural");
+      st.removeProperty("--ymux-term-natural");
+      st.removeProperty("--ymux-term-mono");
+    }
+  }
+
+  /**
+   * 2026-12-08: bring this pane in line with `g_natural` — the class the rows
+   * paint with, the renderer (natural mode needs the DOM renderer, so a pane
+   * on WebGL drops it, and gets it back when the mode ends and its RTL mode
+   * wants it), the row observer, and a full row pass. `setTerminalFont`
+   * passes `full = false`: it sets the family, fits and refreshes itself.
+   */
+  applyNaturalMode(full = true): void {
+    this.syncNaturalClass();
+    if (g_natural && this.webglAddon) {
+      try {
+        this.webglAddon.dispose();
+      } catch (e) {
+        termLog.warn(`natural mode: webgl dispose failed pane=${this.paneId}`, e);
+      }
+      this.webglAddon = null;
+    } else if (!g_natural && !this.webglAddon && !usesRowDir(this.rtlModeRendered)) {
+      this.loadWebgl();
+    }
+    if (!g_natural) {
+      const rowsHost = this.container.querySelector(".xterm-rows");
+      if (rowsHost) {
+        for (const el of Array.from(rowsHost.children)) el.removeAttribute("data-ymux-pin");
+      }
+    }
+    this.ensureDirObserver();
+    if (full) {
+      this.term.options.fontFamily = xtermFamily();
+      this.fitAndResize();
+      try {
+        this.term.refresh(0, this.term.rows - 1);
+      } catch {}
+    }
+    this.applyRowDirections(true);
+  }
+
+  /**
+   * 2026-12-08: natural-width mode's table pass for one row (see
+   * naturalGrid.ts). Border rows get `data-ymux-pin="border"` and paint in
+   * the monospace stack; "cells" rows are rebuilt by `pinNaturalRow` from
+   * the buffer line's columns. `cw` is the grid's cell width in CSS px.
+   */
+  private pinNatural(el: HTMLElement, text: string, index: number, cw: number): void {
+    const kind = cw > 0 ? pinKind(text) : null;
+    if (kind == null) {
+      if (el.hasAttribute("data-ymux-pin")) el.removeAttribute("data-ymux-pin");
+      return;
+    }
+    if (el.getAttribute("data-ymux-pin") !== kind) el.setAttribute("data-ymux-pin", kind);
+    if (kind !== "cells") return;
+    const buf = this.term.buffer.active;
+    const line = buf.getLine(buf.viewportY + index);
+    if (!line) return;
+    const cells: BufferCell[] = [];
+    const cell = buf.getNullCell();
+    for (let x = 0; x < this.term.cols; x++) {
+      if (!line.getCell(x, cell)) break;
+      cells.push({ chars: cell.getChars(), width: cell.getWidth() });
+    }
+    const painted = rowColumns(cells);
+    // The DOM row must be what the buffer line paints (the renderer may stop
+    // before trailing blanks). Anything else — a row mid-update, a TUI
+    // writing visual-order bytes — is left unpinned rather than guessed at.
+    if (!painted.text.startsWith(text)) return;
+    pinNaturalRow(el, text, painted.col.slice(0, text.length + 1), cw);
+  }
+
+  /** The grid's cell width in CSS px: the screen is `cols` cells wide. */
+  private cellWidthPx(): number {
+    const screen = this.container.querySelector(".xterm-screen") as HTMLElement | null;
+    if (!screen || this.term.cols <= 0) return 0;
+    return screen.offsetWidth / this.term.cols;
+  }
+
   /** Which RTL profile this pane follows. Fixed for the pane's lifetime;
    *  `App.tsx` rebuilds the instance if a connect changes the answer. */
   readonly profile: RtlProfileKind;
@@ -937,9 +1168,10 @@ export class TerminalInstance {
     this.rtlModeRendered = g_rtl[profile].rtlMode;
     this.container = document.createElement("div");
     this.container.className = "terminal-container";
+    this.syncNaturalClass();
 
     this.term = new Terminal({
-      fontFamily: g_fontFamily ?? DEFAULT_FONT_FAMILY,
+      fontFamily: xtermFamily(),
       fontSize: g_fontSizePx ?? 14,
       lineHeight: 1.15,
       cursorBlink: true,
@@ -1179,7 +1411,9 @@ export class TerminalInstance {
     // The row-dir modes need the DOM renderer so we can attach
     // dir="auto" per row. WebGL paints to a canvas and has no per-cell
     // DOM, so the browser BiDi engine has nothing to hook into.
-    if (!usesRowDir(this.rtlModeRendered)) {
+    // Natural-width mode needs the DOM renderer too: its rows are painted in
+    // a CSS font and its table rows are rebuilt as DOM boxes.
+    if (!usesRowDir(this.rtlModeRendered) && !g_natural) {
       this.loadWebgl();
     }
     this.finishConstruction();
@@ -1243,7 +1477,7 @@ export class TerminalInstance {
   applyRenderer(): void {
     const want = this.rtl.rtlMode;
     if (want === this.rtlModeRendered) return;
-    const wantDom = usesRowDir(want);
+    const wantDom = usesRowDir(want) || g_natural;
     if (wantDom && this.webglAddon) {
       try {
         this.webglAddon.dispose();
@@ -1459,7 +1693,7 @@ export class TerminalInstance {
   ensureDirObserver(): void {
     // Only relevant in auto-per-line mode AND when we built with the
     // DOM renderer. In any other mode, drop any existing observer.
-    if (!usesRowDir(this.rtlModeRendered)) {
+    if (!usesRowDir(this.rtlModeRendered) && !g_natural) {
       if (this.dirObserver) {
         this.dirObserver.disconnect();
         this.dirObserver = null;
@@ -1518,12 +1752,35 @@ export class TerminalInstance {
    */
   applyRowDirections(force: boolean): void {
     const mode = this.rtlModeRendered;
-    if (!usesRowDir(mode)) return;
+    const rowDir = usesRowDir(mode);
+    // 2026-12-08: natural-width mode runs this pass too, for its table rows,
+    // whatever the RTL mode (see naturalGrid.ts).
+    const natural = g_natural;
+    if (!rowDir && !natural) return;
     const rowsHost = this.container.querySelector(".xterm-rows") as HTMLElement | null;
     if (!rowsHost) return;
     const auto = this.rtl.autoDirection;
     const children = Array.from(rowsHost.children) as HTMLElement[];
-    const texts = children.map((el) => el.textContent ?? "");
+    // A pinned row has lost its cell padding from the DOM; read the text it
+    // was pinned from, so the cache and the classification see the row xterm
+    // painted (see g_pinnedText).
+    const texts = children.map((el) =>
+      el.querySelector(":scope > [data-ymux-pin-slot]")
+        ? g_pinnedText.get(el) ?? el.textContent ?? ""
+        : el.textContent ?? "",
+    );
+    const cw = natural ? this.cellWidthPx() : 0;
+    // Pinned table rows are not bidi-isolated cell by cell: the pin boxes
+    // carry each cell's direction. Never under the bidi-override path (that
+    // row's bytes are visual already), where only border rows are pinned.
+    const pinRow = (i: number): void => {
+      const el = children[i];
+      if (this.lastDirOverride && pinKind(texts[i]) === "cells") {
+        if (el.hasAttribute("data-ymux-pin")) el.removeAttribute("data-ymux-pin");
+        return;
+      }
+      this.pinNatural(el, texts[i], i, cw);
+    };
 
     // Fast path: if not forced AND every row text is unchanged since last
     // pass, we can skip the whole recompute. Block classification depends on
@@ -1537,13 +1794,26 @@ export class TerminalInstance {
       if (allSame) {
         // Same text, but xterm may have re-rendered a row (cursor, blink,
         // selection) and dropped its cell isolates. Put them back.
-        if (!this.lastDirOverride) {
+        if (natural) {
+          for (let i = 0; i < children.length; i++) pinRow(i);
+        } else if (rowDir && !this.lastDirOverride) {
           for (let i = 0; i < children.length; i++) {
             if (children[i].hasAttribute("data-ymux-grid")) isolateGridCells(children[i], texts[i]);
           }
         }
         return;
       }
+    }
+
+    if (!rowDir) {
+      // Natural mode on a pane without per-row direction (`off` /
+      // `bidi_reorder` profile, here on the DOM renderer): tables only.
+      this.lastDirOverride = false;
+      for (let i = 0; i < children.length; i++) {
+        this.dirCache.set(children[i], texts[i]);
+        pinRow(i);
+      }
+      return;
     }
 
     // tuiOwnsBidi: the foreground TUI (Claude) already emitted visual-order
@@ -1616,13 +1886,14 @@ export class TerminalInstance {
       // 2026-12-08: `ltr-grid` = a table row with Hebrew in a cell; each such
       // cell is its own isolate (see isolateGridCells). Never under the
       // override: that row's bytes are already visual and painted verbatim.
-      if (d === "ltr-grid" && !override) {
+      if (d === "ltr-grid" && !override && !natural) {
         if (!el.hasAttribute("data-ymux-grid")) el.setAttribute("data-ymux-grid", "");
         isolateGridCells(el, texts[i]);
       } else if (el.hasAttribute("data-ymux-grid")) {
         el.removeAttribute("data-ymux-grid");
         unisolateGridCells(el);
       }
+      if (natural) pinRow(i);
     }
     this.logDirections(dirs, texts);
   }
@@ -1882,7 +2153,7 @@ export class TerminalInstance {
    */
   remeasureFont(): void {
     const real =
-      g_fontFamily ?? String(this.term.options.fontFamily ?? "monospace");
+      g_fontFamily != null ? xtermFamily() : String(this.term.options.fontFamily ?? "monospace");
     const px = g_fontSizePx ?? Number(this.term.options.fontSize ?? 14);
     // Always-present Windows system scalable fonts → resolve synchronously,
     // no web-font load race. Only needs to differ from `real` to trigger the
