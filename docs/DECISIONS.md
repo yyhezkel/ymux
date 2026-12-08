@@ -540,6 +540,12 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 
 ## Decided
 
+### 2026-12-08 — Agent children: pin `teammateMode: in-process` (option A); no pane adoption
+- **Context:** Claude Code can start three kinds of child agent: subagents, agent-team teammates, and `claude -p`. This was checked live on s5 with Claude Code 2.1.339. Inside tmux, `teammateMode: auto` or `tmux` splits the ymux-owned tmux window and sets window options. Split-pane teammates and `claude -p` children are separate sessions that inherit `YMUX_PANE_ID` and overwrite the pane's brief and light (bug Y-2693). Full write-up: `docs/AGENT-CHILDREN.md`.
+- **Options were:** (A) `setup-hooks` pins `teammateMode: "in-process"` when the key is absent; (B) adopt Claude's panes (model tmux panes inside a ymux pane, or launch teammates ourselves via `CLAUDE_CODE_TEAMMATE_COMMAND`); (C) leave the mode alone and only fix attribution.
+- **Decision:** A (Yossi, 2026-12-08). `setup-hooks` writes `"teammateMode": "in-process"` into `~/.claude/settings.json` only when the key is absent, so a user's explicit `auto` or `tmux` stays. B is deferred until agent teams leave experimental. The attribution fix (doc § 5 (c)) ships regardless.
+- **Deferred:** not implemented yet. It is phase 2 of `docs/AGENT-CHILDREN.md` § 6 (`cli/src/hooks.rs`, the same merge-a-missing-key pattern as `ensure_grok_tui_prefs`), and phase 1 (Y-2693) comes first.
+
 ### 2026-12-08 — RTL: each Hebrew table cell is its own bidi isolate; Hebrew cells right-aligned; emoji two cells
 - **Context:** after #127, Yossi's live 7-column table still had drifting bars, reversed word order in multi-word cells, shifted ✅ rows and a stray mark past the last column. Causes: xterm's DOM renderer paints inline-block spans (atomic, so the browser never orders Hebrew words across them, and in a one-span row the bars between Hebrew cells joined the RTL run); and the vendored V6 width table counted ✅ as 1 cell while Claude/tmux count 2.
 - **Decision:** `ltr-grid` rows — the table stays LTR, each Hebrew cell becomes a `<bdi>` isolate over inline spans. Hebrew cells right-aligned inside the cell (Yossi, mid-task: "שהעברית בתוך התא - יהיה מיושר לימין"). Emoji-presentation characters become width 2 in `unicodeIsolates.ts`; VS16 sequences (⚠️) left as V6, not in scope.
