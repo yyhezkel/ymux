@@ -428,6 +428,11 @@ copying `main.rs` does not add a trailing PDI.
 Measured on Yossi's machine, 2026-08-20: plain PowerShell renders reversed on screen but
 pastes correctly, while Claude Code renders correctly and pastes reversed — exactly
 inverted, because the two panes hold opposite orders in the buffer.
+`sourceWritesVisual(claudeActive, profile, windows)` is the source half of
+`terminalInstance.bufferIsVisualOrder`: only Claude on a **local Windows** pane writes
+visual order. Until 2026-12-06 it was `claudeActive` alone, and the hook signal fires on
+SSH panes too, so a remote Linux Claude (logical) was flipped on copy — Hebrew pasted
+reversed on servers with hooks installed and correct on servers without them.
 
 **`mouseRtl.ts`** — coordinate transform for RTL rows. xterm's `SelectionService`
 maps `clientX` → buffer column assuming LTR. With `dir="rtl"` on a row the browser paints

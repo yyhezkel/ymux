@@ -8165,3 +8165,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Why: under rtl, Claude box tables mirrored their borders and the column bars drifted per row (screenshot 2026-12-06). Option 1 chosen by Yossi.
   Files: app/src/textDirection.ts, textDirection.test.ts, docs/DECISIONS.md, docs/RTL-TEST.md, docs/vault/frontend-lib.md
   Result: compiles-untested until CI + live table check.
+
+[2026-12-06] RTL copy: flip visual->logical only for Claude on a local Windows pane
+  Root cause: bufferIsVisualOrder used claudeActive alone; the hook signal fires on SSH, so remote (logical) Claude text was reversed on copy. Servers with hooks pasted reversed, without hooks correct.
+  Files: app/src/copyBidi.ts (+sourceWritesVisual, test), app/src/terminalInstance.ts, docs/vault/frontend-lib.md
+  Result: compiles-untested until CI + live copy on a remote server.

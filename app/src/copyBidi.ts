@@ -193,3 +193,21 @@ export function visualToLogicalStream(chunk: string): string {
 export function stripIsolates(text: string): string {
   return text.replace(/[\u2066-\u2069]/g, "");
 }
+
+/**
+ * Did the SOURCE write visual order into this pane's buffer?
+ *
+ * Only Claude Code on a LOCAL Windows pane does: ConPTY hands it a console
+ * that expects pre-reordered RTL (measured 2026-08-20). The same Claude on a
+ * remote Linux server, or on macOS, writes logical order. The hook signal
+ * (`claudeActive`) fires on SSH panes too, so gating on it alone flipped
+ * correct text on copy: Hebrew pasted reversed on servers with hooks, and
+ * correct on servers without them (2026-12-06).
+ */
+export function sourceWritesVisual(
+  claudeActive: boolean,
+  profile: "local" | "remote",
+  windows: boolean,
+): boolean {
+  return claudeActive && profile === "local" && windows;
+}
