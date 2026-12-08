@@ -31,6 +31,7 @@ covers:
   - app/src/NotificationCenter.tsx
   - app/src/AddonsWindow.tsx
   - app/src/SessionsOverviewWindow.tsx
+  - app/src/sessionScope.ts
   - app/src/sessionsOverviewStore.ts
   - app/src/AddonsTab.tsx
   - app/src/YmuxToolsTab.tsx
@@ -317,7 +318,7 @@ care about, so selection is the cost control. `pane_list_tmux_sessions` with
 rows — per row, or a whole directory group from its heading — and presses **Summarize
 selected (N)**; `sessions_overview_summarize` then runs in chunks of 10 and fills the status
 pill + summary column as it lands (10-30 s per chunk), with a spinner only on the rows in
-flight. Exited (zellij) rows cannot be ticked — there is no running server to capture from. Rows group by `cwd ?? owner_cwd`, the unplaceable ones last under one "unknown
+flight. Exited (zellij) rows cannot be ticked — there is no running server to capture from. Rows group by `sessionFolder` (`pane_cwd ?? claude_cwd ?? cwd ?? owner_cwd`, since 2026-12-08), the unplaceable ones last under one "unknown
 folder" heading; the name column shows `label ?? auto_name ?? claude_title ?? name` with
 the raw name beneath. Row actions are props the window does not implement: **Open**
 (90.B: hands App the whole row — name, display name, `cwd ?? owner_cwd` — and App opens the
@@ -349,10 +350,17 @@ from this file) feeds the Activity button's badge and the Sessions tab count —
 is_project_root`), App passes `scopePath` (the header cwd) and `scopeSessionNames` (the
 `tmux_session` of every session row in the subtree, via `sessionRowsIn(subtreeOf(id))`).
 The window then shows a "This folder / Whole server" toggle (the picker's
-`connect.tmuxPick.scope.*` strings and markup) and a "N of M" count. A row is in the folder
-when `owned || in_cwd`, when its name is one of `scopeSessionNames` (those are claimed by
-CHILD screens, so `owned` misses them), or, with no live `cwd` (zellij), when `owner_cwd`
-is under the folder (`isWithin`, `pathKey` from `diffModel.ts`). Pure client-side filter:
+`connect.tmuxPick.scope.*` strings and markup) and a "N of M" count. The rule is
+`inFolderScope` in **`sessionScope.ts`** (pure, `sessionScope.test.ts`). A row is in the
+folder when `owned || in_cwd`, when its name is one of `scopeSessionNames` (exact; those are
+claimed by CHILD screens, so `owned` misses them), when **any** exact path is under the
+folder — `pane_cwd` (tmux active pane), `claude_cwd` (session-meta), `cwd` (tmux
+`session_path`) — or, with no live `cwd` (zellij), when `owner_cwd` is (`isWithin`,
+`pathKey` from `diffModel.ts`). Never on a name alone. **Why the paths (2026-12-08):** the
+list is called with `projectPath: null`, so `in_cwd` is never set here, and
+`session_path` is where a session STARTED — on Yossi's "club" box every session started in
+`~`, so "This folder" read 0 of 35. A path outside the folder never excludes a row another
+signal placed. Pure client-side filter:
 the list call is unchanged. Each load opens on "This folder" only if a row matches, else on
 the whole server. A machine header gets no `scopePath`, no toggle and the old view.
 `visibleRows` feeds the groups, Select all and the Summarize count.

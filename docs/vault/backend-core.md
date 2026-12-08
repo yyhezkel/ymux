@@ -446,6 +446,15 @@ govern it, both asserted in `tmux_list_parse_tests`:
 `project_path` is optional and **`None` means unscoped, which is load-bearing**: session
 restore and `pane_probe_tmux_sessions` share these paths and must see everything.
 
+**`pane_cwd` / `claude_cwd` (2026-12-08)** ride the same row and feed **no** verdict
+either: `pane_cwd` is `#{pane_current_path}`, the **seventh** `TMUX_LIST_FORMAT` field (tmux
+resolves it in `list-sessions` against the current window's active pane; `get(6)`,
+empty = `None`, so a six-field answer still parses), and `claude_cwd` is the session-meta
+entry's `cwd` (the Claude hook payload, Phase 104 in the CLI), joined in
+`parse_tmux_sessions` and `apply_session_meta`. `session_path` is where a session
+started — often `~` — so these are what the overview's "This folder" actually needs
+(`frontend-panes.md`). The picker's `in_cwd` / `foreign` still read only `cwd`.
+
 `owner_cwd` (Phase 90) is a fourth field stamped in the same pass: the cwd recorded in
 `session-owners.json` at claim time, whichever workspace claimed it. It exists only so the
 active-sessions overview has something to group a zellij row under (zellij reports no live

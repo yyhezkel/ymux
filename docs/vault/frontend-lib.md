@@ -490,7 +490,9 @@ Phase 90 added two more of these: `TmuxSessionInfo.owner_cwd` (the claim-time cw
 `session-owners.json`: a grouping key, and the overview's "This folder" fallback for a row with no live `cwd`) and `SessionSummary`, the row shape of
 `sessions_overview_summarize` (`status` is a closed union ending in `unknown`, which is
 what the backend emits for anything the model did not say cleanly). `TmuxSessionInfo.pane_ids`
-is optional here: the Rust side omits an empty list, and the web backend never sends it.
+is optional here: the Rust side omits an empty list, and the web backend never sends it. 2026-12-08
+added `pane_cwd` (tmux active-pane cwd) and `claude_cwd` (session-meta `cwd`), both
+optional, read only by `sessionScope.ts` (frontend-panes § Folder scope).
 
 **`settings.ts` (801)** — the typed settings mirror plus load/save and the CSS-variable
 apply. `src-tauri/src/settings.rs` owns the canonical schema; this follows it
