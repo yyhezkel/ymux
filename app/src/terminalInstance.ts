@@ -18,9 +18,86 @@ import { createLogger } from "./logger";
 // conversion away, and the clipboard paste bug hid behind an invisible
 // console.warn. logger.ts emit() still mirrors to devtools.
 const termLog = createLogger("TERM");
+
+/**
+ * 2026-12-08: lay out each Hebrew/Arabic cell of an `ltr-grid` table row as
+ * its own bidi isolate. The why, and the cell rule, live on
+ * `textDirection.gridCells`; this is only the DOM half. Spans are cut at the
+ * cell boundaries (`splitSpansAtCells`), the pieces of one cell go into a
+ * `<bdi dir=…>`, and those pieces become `display: inline` so the browser's
+ * bidi reorders ACROSS them — an inline-block span is atomic, which is what
+ * reversed the word order. Each span keeps xterm's letter-spacing, so its
+ * width is still its cell count and the bars do not move.
+ *
+ * Idempotent: a row that already holds its isolates is left alone, so the
+ * MutationObserver pass this triggers is a no-op. xterm replaces a row's
+ * children when it re-renders it, which drops the isolates; the next pass
+ * puts them back (see the `ltr-grid` loop in `applyRowDirections`).
+ */
+function isolateGridCells(row: HTMLElement, text: string): void {
+  if (row.querySelector(":scope > bdi[data-ymux-cell]")) return;
+  const cells = gridCells(text);
+  if (cells.length === 0) return;
+  const spans = Array.from(row.children) as HTMLElement[];
+  if (spans.some((el) => el.tagName !== "SPAN" || el.childElementCount > 0)) return;
+  const plan = splitSpansAtCells(
+    spans.map((el) => el.textContent ?? ""),
+    cells,
+  );
+  const out: Node[] = [];
+  let open: HTMLElement | null = null;
+  let openCell = -1;
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i];
+    const pieces = plan[i];
+    if (pieces.length === 0) {
+      // An empty span (cursor on a blank cell): keep it, inside the cell it sits in.
+      if (open) open.appendChild(span);
+      else out.push(span);
+      continue;
+    }
+    const whole = span.textContent ?? "";
+    for (const p of pieces) {
+      let node = span;
+      if (pieces.length > 1) {
+        node = span.cloneNode(false) as HTMLElement;
+        node.textContent = whole.slice(p.from, p.to);
+      }
+      if (p.cell < 0) {
+        open = null;
+        openCell = -1;
+        out.push(node);
+        continue;
+      }
+      if (!open || openCell !== p.cell) {
+        open = document.createElement("bdi");
+        open.setAttribute("dir", cells[p.cell].dir);
+        open.setAttribute("data-ymux-cell", "");
+        openCell = p.cell;
+        out.push(open);
+      }
+      node.style.display = "inline";
+      open.appendChild(node);
+    }
+  }
+  row.replaceChildren(...out);
+}
+
+/** Undo {@link isolateGridCells} on a row that is no longer `ltr-grid` but
+ *  that xterm has not re-rendered. The cut spans stay cut — harmless. */
+function unisolateGridCells(row: HTMLElement): void {
+  const wraps = row.querySelectorAll(":scope > bdi[data-ymux-cell]");
+  if (wraps.length === 0) return;
+  for (const w of Array.from(wraps)) {
+    for (const c of Array.from(w.children) as HTMLElement[]) c.style.display = "";
+    w.replaceWith(...Array.from(w.childNodes));
+  }
+}
 import {
   detectDirection,
+  gridCells,
   rowDirections,
+  splitSpansAtCells,
   strongCounts,
 } from "./textDirection";
 import type { RowDir, RowDirMode } from "./textDirection";
@@ -593,6 +670,9 @@ export class TerminalInstance {
   // that pass skip any row whose text is unchanged since we last set its dir.
   private dirRafId: number | null = null;
   private dirCache: WeakMap<Element, string> = new WeakMap();
+  /** Whether the last row pass painted bytes verbatim (bidi-override); the
+   *  fast path reads it before re-isolating table cells. */
+  private lastDirOverride = false;
   // Phase 23.E: keep a handle to the WebGL addon so we can flush its
   // glyph atlas on resize. Without that, the GPU canvas keeps painting
   // the previous viewport's grid metrics — visible as "stuck" lines
@@ -1434,7 +1514,16 @@ export class TerminalInstance {
       for (let i = 0; i < children.length; i++) {
         if (this.dirCache.get(children[i]) !== texts[i]) { allSame = false; break; }
       }
-      if (allSame) return;
+      if (allSame) {
+        // Same text, but xterm may have re-rendered a row (cursor, blink,
+        // selection) and dropped its cell isolates. Put them back.
+        if (!this.lastDirOverride) {
+          for (let i = 0; i < children.length; i++) {
+            if (children[i].hasAttribute("data-ymux-grid")) isolateGridCells(children[i], texts[i]);
+          }
+        }
+        return;
+      }
     }
 
     // tuiOwnsBidi: the foreground TUI (Claude) already emitted visual-order
@@ -1482,6 +1571,7 @@ export class TerminalInstance {
     // is only ever right while the buffer is still VISUAL order, which is a
     // local/ConPTY condition and one `auto_per_line` alone can reach.
     const override = suppress && mode === "auto_per_line";
+    this.lastDirOverride = override;
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
       this.dirCache.set(el, texts[i]);
@@ -1502,6 +1592,16 @@ export class TerminalInstance {
         if (el.getAttribute("data-ymux-align") !== "end") el.setAttribute("data-ymux-align", "end");
       } else if (el.hasAttribute("data-ymux-align")) {
         el.removeAttribute("data-ymux-align");
+      }
+      // 2026-12-08: `ltr-grid` = a table row with Hebrew in a cell; each such
+      // cell is its own isolate (see isolateGridCells). Never under the
+      // override: that row's bytes are already visual and painted verbatim.
+      if (d === "ltr-grid" && !override) {
+        if (!el.hasAttribute("data-ymux-grid")) el.setAttribute("data-ymux-grid", "");
+        isolateGridCells(el, texts[i]);
+      } else if (el.hasAttribute("data-ymux-grid")) {
+        el.removeAttribute("data-ymux-grid");
+        unisolateGridCells(el);
       }
     }
     this.logDirections(dirs, texts);
@@ -1536,9 +1636,11 @@ export class TerminalInstance {
     this.lastDirSignature = sig;
     let rtlRows = 0;
     let endRows = 0;
+    let gridRows = 0;
     for (const d of dirs) {
       if (d === "rtl") rtlRows++;
       else if (d === "ltr-end") endRows++;
+      else if (d === "ltr-grid") gridRows++;
     }
     // One worked example per direction makes the counts actionable: it shows
     // WHICH ratio produced the answer, not just the tally.
@@ -1559,7 +1661,7 @@ export class TerminalInstance {
       `rtl-dirs pane=${this.paneId} profile=${this.profile} ` +
         `policy=${this.rtl.directionPolicy} tui=${this.bidiOwnedByTui ? 1 : 0} ` +
         `(setting=${this.rtl.tuiOwnsBidi ? 1 : 0}) ` +
-        `rows=${dirs.length} rtl=${rtlRows} ltr=${dirs.length - rtlRows} end=${endRows} ` +
+        `rows=${dirs.length} rtl=${rtlRows} ltr=${dirs.length - rtlRows} end=${endRows} grid=${gridRows} ` +
         `firstRtl=${sample("rtl")} firstLtr=${sample("ltr")}`,
     );
   }

@@ -155,6 +155,23 @@ Expected: the box is a straight grid — border corners in place (`┌` top-left
 reads correctly inside its cell; the label column stays on the LEFT, where Claude
 drew it. The Hebrew prose above and below the table stays right-aligned.
 
+**2026-12-08 — wide tables, multi-word cells, emoji (`ltr-grid`).** Ask for a table of
+the active tmux sessions (7 columns: #, session, project, process, created, last
+activity, attached ✅). Expected:
+
+| Check | Expected | Was (main d9c9a9f6) |
+|---|---|---|
+| Column bars | every `│` at the same column on every row, header included | header and each body row at its own x |
+| Multi-word Hebrew cell | `פעילות אחרונה`, `לפני 5 דקות` read in order | words reversed |
+| Hebrew in a cell | sits against the cell's RIGHT side | left side |
+| `ymux (אני זה)` / `(ריק)` | words in order, parentheses around them, bars in place | row shifted |
+| ✅ rows | ✅ takes two cells, closing `│` in line with the border | bars one column left |
+| Past the last column | nothing | a stray yellow `▌` / `]` per row |
+
+DevTools: the Hebrew cells are `<bdi data-ymux-cell>` inside a row with
+`data-ymux-grid`; the `rtl-dirs` log line counts them as `grid=N`. Scroll the table and
+move the cursor over it — the isolates must come back after xterm re-renders a row.
+
 ## `force_rtl` — full RTL (2026-08-23)
 
 A fourth `rtl_mode`, alongside `auto_per_line` / `bidi_reorder` / `off`. It uses

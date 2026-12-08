@@ -540,6 +540,11 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 
 ## Decided
 
+### 2026-12-08 — RTL: each Hebrew table cell is its own bidi isolate; Hebrew cells right-aligned; emoji two cells
+- **Context:** after #127, Yossi's live 7-column table still had drifting bars, reversed word order in multi-word cells, shifted ✅ rows and a stray mark past the last column. Causes: xterm's DOM renderer paints inline-block spans (atomic, so the browser never orders Hebrew words across them, and in a one-span row the bars between Hebrew cells joined the RTL run); and the vendored V6 width table counted ✅ as 1 cell while Claude/tmux count 2.
+- **Decision:** `ltr-grid` rows — the table stays LTR, each Hebrew cell becomes a `<bdi>` isolate over inline spans. Hebrew cells right-aligned inside the cell (Yossi, mid-task: "שהעברית בתוך התא - יהיה מיושר לימין"). Emoji-presentation characters become width 2 in `unicodeIsolates.ts`; VS16 sequences (⚠️) left as V6, not in scope.
+- **Outcome:** branch `fix/rtl-table-cells`. Mechanism checked in a scratch page with real xterm 6 + the shipped modules; live check in the app still open (Rule #14).
+
 ### 2026-12-07 — RTL: a table/box with Hebrew stays LTR (auto_per_line)
 - **Context:** Claude's box tables with Hebrew cells rendered broken in `auto_per_line`: the whole block went `dir="rtl"`, border rows mirrored (├ on the right) and the column bars floated to a different x on every row, because the browser lays an rtl row out as a bidi paragraph, not as cells (screenshot 2026-12-06).
 - **Options:** (1) table/box always LTR — grid kept, Hebrew in a cell still reversed correctly, label column stays on the left; (2) the same, only while Claude holds the pane; (3) keep the mirrored table and try to fix bar alignment (hard, maybe impossible in the DOM renderer).

@@ -371,6 +371,28 @@ not a grid, so border rows mirrored and the column bars drifted per row. The bro
 still reverses each Hebrew run inside its cell. Fences keep the old rule (any Hebrew →
 the block's vote). `force_rtl` has no blocks and is unchanged (`docs/DECISIONS.md`).
 
+**`ltr-grid` (2026-12-08)** — `dir="ltr"` alone left Yossi's 7-column table with drifting
+bars and reversed word order ("פעילות אחרונה" → "אחרונה פעילות"). The DOM renderer cuts a
+row into **inline-block** spans wherever the glyph advance changes, so with Hebrew from a
+fallback font every Hebrew word is its own atomic span, and the browser never reorders
+atomic spans; with a font that has Hebrew at cell width the row is one span, and the bars
+between two Hebrew cells resolve to R and swap whole cells. So `rowDirections` marks a
+table row holding a Hebrew/Arabic cell `ltr-grid` (`detectRowLayout` reports table
+membership), and `applyRowDirections` sets `data-ymux-grid` and calls
+`isolateGridCells`: spans are cut at the cell edges (`gridCells` + `splitSpansAtCells`,
+both pure, in `textDirection.ts`), each Hebrew cell's pieces go into a
+`<bdi dir=… data-ymux-cell>` and become `display: inline`, so the browser orders the words
+inside the cell while the row outside is only bars, spaces and isolates. Letter-spacing
+stays per span, so widths and bars do not move. An **rtl** cell takes its padding into the
+isolate (one margin space kept at each bar), which puts the Hebrew on the cell's right
+(Yossi's ask); a Latin-first cell ("ymux (אני זה)") is an ltr isolate trimmed to its text.
+xterm replaces a row's children on re-render, which drops the isolates: the fast path
+(text unchanged) re-runs the idempotent `isolateGridCells` on every `data-ymux-grid` row;
+a row that stops being `ltr-grid` is unwrapped. Never under the `bidi-override` path
+(`lastDirOverride`): those bytes are visual already. Known limit: a click/selection on
+Hebrew inside a grid cell maps to the buffer column under the pointer before reordering,
+the same way it always did inside one span.
+
 Two traps around `force_rtl`, both of which produce reversed letters if missed:
 
 - **`normaliseIncomingToLogical` stays pinned to `auto_per_line`.** It asks a
@@ -411,7 +433,7 @@ refinement on top.
 
 `rowDirections(mode, texts, {auto, suppress, dominance, tui})` is the whole-pane
 decision, and the one place `force_rtl` and `auto_per_line` diverge; it returns
-`RowDir[]` (`ltr` | `rtl` | `ltr-end`, see the profiles section). It was lifted
+`RowDir[]` (`ltr` | `rtl` | `ltr-end` | `ltr-grid`, see the profiles section). It was lifted
 out of `TerminalInstance.applyRowDirections` so it could be tested at all — the
 method is bound to the DOM and never ran under `node --test`, and in these
 modules the tests *are* the specification.
@@ -483,9 +505,14 @@ past installs), `fontInstall`, and `fontUninstall`.
 
 ## Small modules
 
-- **`unicodeIsolates.ts` (~150, pure, zero imports)** — xterm 6.0.0 `UnicodeV6` vendored
+- **`unicodeIsolates.ts` (~200, pure, zero imports)** — xterm 6.0.0 `UnicodeV6` vendored
   (tables, wcwidth, charProperties) as `isolateAwareV6`, version key
-  `ISOLATE_AWARE_UNICODE_VERSION = "6-isolates"`. Only U+2066-2069 (LRI/RLI/FSI/PDI, which
+  `ISOLATE_AWARE_UNICODE_VERSION = "6-isolates"`. Two departures from V6. **Emoji (2026-12-08):**
+  `BMP_EMOJI_WIDE` / `HIGH_EMOJI_WIDE` (East Asian Width `W` emoji: ✅ U+2705, ❌, ⭐, 🚀…)
+  are 2 cells, as glibc, tmux and Claude Code's string-width count them; under V6 ✅ was 1,
+  so every bar after it on a Claude table row sat a column left and tmux redraws left stray
+  marks past the last column. Text-presentation symbols (☀ ⚠ ✔) stay 1 and a VS16 still adds
+  nothing. **Isolates:** U+2066-2069 (LRI/RLI/FSI/PDI, which
   the smart-bidi filter inserts) differ: width 0 and `charProperties` always joins the
   preceding cell, keeping its width, so an isolate after an SGR (join state reset) costs no
   cell. Residual: at column 0 xterm still writes it into its own width-0 cell, which the DOM renderer does not paint. Registered and activated in the

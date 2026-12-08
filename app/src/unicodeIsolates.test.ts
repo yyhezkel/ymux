@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   BMP_COMBINING,
+  BMP_EMOJI_WIDE,
+  HIGH_EMOJI_WIDE,
   HIGH_COMBINING,
   ISOLATE_AWARE_UNICODE_VERSION,
   isBidiIsolate,
@@ -37,7 +39,7 @@ test("wcwidth: isolates are 0, V6 spot checks unchanged", () => {
   assert.equal(isolateAwareV6.wcwidth(0x2060), 0);
   assert.equal(isolateAwareV6.wcwidth(0x20000), 2);
   assert.equal(isolateAwareV6.wcwidth(0xe0001), 0);
-  assert.equal(isolateAwareV6.wcwidth(0x1f600), 1);
+  assert.equal(isolateAwareV6.wcwidth(0x1f600), 2); // emoji: wide since 2026-12-08
   assert.equal(isolateAwareV6.wcwidth(0x0591), 0); // Hebrew accent, combining
   assert.equal(isolateAwareV6.wcwidth(0x1100), 2); // Hangul Jamo, wide
   assert.equal(isolateAwareV6.wcwidth(0x206a), 0); // first code point past the override range
@@ -108,4 +110,37 @@ test("drift: tables and non-isolate widths match xterm UnicodeV6.ts", () => {
   };
   assert.deepEqual(BMP_COMBINING, parse("BMP_COMBINING"));
   assert.deepEqual(HIGH_COMBINING, parse("HIGH_COMBINING"));
+});
+
+test("emoji: ✅ and friends are two cells, like Claude Code and tmux count them", () => {
+  // Yossi's tmux table, 2026-12-08: with ✅ at width 1 every bar after it
+  // drifted a column left and stray marks appeared past the last column.
+  assert.equal(isolateAwareV6.wcwidth(0x2705), 2); // ✅
+  assert.equal(isolateAwareV6.wcwidth(0x274c), 2); // ❌
+  assert.equal(isolateAwareV6.wcwidth(0x2b50), 2); // ⭐
+  assert.equal(isolateAwareV6.wcwidth(0x1f680), 2); // 🚀
+  assert.equal(isolateAwareV6.wcwidth(0x1f7e2), 2); // 🟢
+  // A Claude table row: the emoji cell is padded for 2 cells, so the row
+  // width must equal the border row's.
+  assert.equal(getStringCellWidth("│ ✅    │"), getStringCellWidth("┌───────┐"));
+});
+
+test("emoji: text-presentation symbols and neighbours keep the V6 width", () => {
+  // East Asian Width keeps these narrow; widening them would break shells.
+  assert.equal(isolateAwareV6.wcwidth(0x2600), 1); // ☀
+  assert.equal(isolateAwareV6.wcwidth(0x26a0), 1); // ⚠
+  assert.equal(isolateAwareV6.wcwidth(0x2714), 1); // ✔
+  assert.equal(isolateAwareV6.wcwidth(0x2502), 1); // │
+  assert.equal(isolateAwareV6.wcwidth(0x2704), 1); // just below ✅
+  assert.equal(isolateAwareV6.wcwidth(0x2706), 1); // just above ✅
+  assert.equal(isolateAwareV6.wcwidth(0x1f321), 1); // 🌡 text default
+});
+
+test("emoji tables are sorted, non-overlapping ranges (bisearch needs it)", () => {
+  for (const t of [BMP_EMOJI_WIDE, HIGH_EMOJI_WIDE]) {
+    for (let i = 0; i < t.length; i++) {
+      assert.ok(t[i][0] <= t[i][1], `range ${i} ordered`);
+      if (i > 0) assert.ok(t[i - 1][1] < t[i][0], `range ${i} after ${i - 1}`);
+    }
+  }
 });
