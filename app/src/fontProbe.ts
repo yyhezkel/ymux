@@ -19,6 +19,8 @@
 // names that do not always spell the CSS family. Here we ask the renderer
 // that will actually draw the terminal.
 
+import { fontTraitsFromWidths, type FontTraits } from "./naturalGrid";
+
 const PROBE_TEXT = "mmmmmmmmmmlliWWWWWWWWWW0O&1@%";
 const BASELINES = ["monospace", "serif", "sans-serif"] as const;
 const PROBE_SIZE = 72; // large enough that a 1px family difference shows up
@@ -118,4 +120,40 @@ export async function isFontAvailableAsync(family: string): Promise<boolean> {
     }
   }
   return isFontAvailable(name);
+}
+
+// 2026-12-08: the terminal font picker's badges — monospace or natural width
+// (naturalGrid.ts), and whether the family draws Hebrew itself.
+const HEBREW_SAMPLE = "אבגדהוזחטיכלמנסעפצקרשת";
+const TRAIT_GENERICS = ["monospace", "serif", "sans-serif"] as const;
+const traitCache = new Map<string, FontTraits | null>();
+
+/**
+ * Measured traits of `family`, or null when they cannot be known: a CSS
+ * generic, a name that cannot be quoted, no canvas, or a family the renderer
+ * cannot draw (its badges would describe the fallback). Cached per name; the
+ * picker calls this for every row.
+ */
+export function fontTraits(family: string): FontTraits | null {
+  const name = quotable(family);
+  if (!name || GENERICS.has(name.toLowerCase())) return null;
+  const key = name.toLowerCase();
+  const hit = traitCache.get(key);
+  if (hit !== undefined) return hit;
+  const ctx = probeContext();
+  let out: FontTraits | null = null;
+  if (ctx && isFontAvailable(name)) {
+    const width = (spec: string, text: string): number => {
+      ctx.font = `${PROBE_SIZE}px ${spec}`;
+      return ctx.measureText(text).width;
+    };
+    out = fontTraitsFromWidths({
+      narrow: width(`"${name}", monospace`, "iiiiiiiiii"),
+      wide: width(`"${name}", monospace`, "WWWWWWWWWW"),
+      heb: TRAIT_GENERICS.map((g) => width(`"${name}", ${g}`, HEBREW_SAMPLE)),
+      base: TRAIT_GENERICS.map((g) => width(g, HEBREW_SAMPLE)),
+    });
+  }
+  traitCache.set(key, out);
+  return out;
 }

@@ -179,6 +179,34 @@ DevTools: the Hebrew cells are `<bdi data-ymux-cell>` inside a row with
 `data-ymux-grid`; the `rtl-dirs` log line counts them as `grid=N`. Scroll the table and
 move the cursor over it — the isolates must come back after xterm re-renders a row.
 
+**2026-12-08 — natural-width fonts.** Settings → Font → Terminal font = Calibri (then
+Rubik, Assistant, Alef, Noto Sans Hebrew, Noto Serif Hebrew — any proportional face
+installed). The debug log says `terminal font mode=natural`; a monospace font
+(Cascadia Mono, Consolas, Courier New) says `mode=grid` and nothing below applies.
+
+| Check | Expected | Was (main c7337dac) |
+|---|---|---|
+| Prose | the font's own widths: "Background command" reads as words | "B a c k g r o u n d   c o m m a n d" |
+| Hebrew prose | natural Hebrew, right-aligned as before | letters spread apart |
+| Table borders (`┌─┬─┐`, `├─┼─┤`) | solid lines in the monospace font, corners on the bars | — |
+| Table bars | every `│` at the same x on every row, ✅ rows included | — |
+| Hebrew cell | natural width, against the cell's RIGHT side, words in order | — |
+| Latin cell | natural width, against the cell's LEFT side | — |
+| Text wider than its cell | cut with `…`, the bar after it does not move | — |
+| Switch back to a mono font | normal grid again, no letter-spaced leftovers | — |
+
+Picker: Settings → Font → Terminal font lists the monospace fonts on top, then a
+"Proportional — natural width" group with every installed font (Calibri, Gisha, Rod,
+Segoe UI, Tahoma…). Each row says `mono` or `natural width`, and `Hebrew` when the
+font draws Hebrew itself (Calibri, Gisha, Rod, Miriam Fixed: yes; Cascadia Mono: no).
+A saved value no list has still shows as the selected row.
+
+DevTools: the container has class `ymux-natural`; a table row has `data-ymux-pin="cells"`
+and its children are `[data-ymux-pin-slot="bar"|"cell"]` boxes, border rows
+`data-ymux-pin="border"`. `.xterm-width-cache-measure-container` measures in the
+monospace stack. Known, by design: on prose rows the selection highlight and the
+cursor column do not line up with the text — a proportional font has no grid there.
+
 ## `force_rtl` — full RTL (2026-08-23)
 
 A fourth `rtl_mode`, alongside `auto_per_line` / `bidi_reorder` / `off`. It uses

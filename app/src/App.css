@@ -1403,6 +1403,23 @@ button.diff-note-ref:not(:disabled) { cursor: pointer; }
   direction: ltr !important;
 }
 
+/* 2026-12-08: natural-width terminal fonts (naturalGrid.ts). xterm measures
+   its grid in the monospace stack; the rows paint in the proportional font
+   with no letter-spacing, so text keeps the font's own widths. Table borders
+   and the bars of pinned table rows paint in the monospace stack, where they
+   are exactly one cell wide. !important beats xterm's injected row rule and
+   its inline per-span letter-spacing. */
+.terminal-container.ymux-natural .xterm-rows {
+  font-family: var(--ymux-term-natural) !important;
+}
+.terminal-container.ymux-natural .xterm-rows > div:not([data-ymux-pin="border"]) span {
+  letter-spacing: 0 !important;
+}
+.terminal-container.ymux-natural .xterm-rows > div[data-ymux-pin="border"],
+.terminal-container.ymux-natural .xterm-rows [data-ymux-pin-slot="bar"] {
+  font-family: var(--ymux-term-mono) !important;
+}
+
 /* Phase 23.G/I: per-row Rename button was removed in 23.I. Pane title
    is now the canonical tmux session name — edit it via the pane
    header's ✎ button and pane_set_title runs tmux rename-session
