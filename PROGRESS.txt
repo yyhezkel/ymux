@@ -8170,3 +8170,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Root cause: bufferIsVisualOrder used claudeActive alone; the hook signal fires on SSH, so remote (logical) Claude text was reversed on copy. Servers with hooks pasted reversed, without hooks correct.
   Files: app/src/copyBidi.ts (+sourceWritesVisual, test), app/src/terminalInstance.ts, docs/vault/frontend-lib.md
   Result: compiles-untested until CI + live copy on a remote server.
+
+[2026-12-08] RTL: Hebrew table cells as bidi isolates (ltr-grid), Hebrew right-aligned in its cell, emoji 2 cells
+  Why: after #127 Yossi's 7-column tmux table still had drifting bars, reversed multi-word cells, shifted ✅ rows and a stray mark past the last column. Root causes: inline-block spans (atomic to bidi) + V6 width table counting ✅ as 1.
+  Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
+  Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.

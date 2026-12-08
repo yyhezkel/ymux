@@ -221,8 +221,22 @@ export function detectRowDirections(
   rows: string[],
   dominance = false,
 ): ("ltr" | "rtl")[] {
+  return detectRowLayout(rows, dominance).dirs;
+}
+
+/**
+ * {@link detectRowDirections} plus which rows belong to a table/box block
+ * that holds Hebrew/Arabic. `rowDirections` turns those rows into
+ * `ltr-grid` (2026-12-08): the row stays LTR, and each cell's text is laid
+ * out as its own bidi isolate — see {@link gridCells}.
+ */
+export function detectRowLayout(
+  rows: string[],
+  dominance = false,
+): { dirs: ("ltr" | "rtl")[]; table: boolean[] } {
   const n = rows.length;
-  if (n === 0) return [];
+  const table = new Array<boolean>(n).fill(false);
+  if (n === 0) return { dirs: [], table };
   const result: (("ltr" | "rtl") | null)[] = new Array(n).fill(null);
 
   // A pane frame would otherwise make every row a "border" and merge the whole
@@ -302,7 +316,10 @@ export function detectRowDirections(
     // its cell. Cost: columns keep the program's order — label column on the
     // left. Fences are untouched: a code block with a Hebrew comment is text.
     if (b.table) {
-      for (let k = b.start; k <= b.end; k++) result[k] = "ltr";
+      for (let k = b.start; k <= b.end; k++) {
+        result[k] = "ltr";
+        table[k] = true;
+      }
       continue;
     }
     // 2026-08-19: the dominance rule (see RTL_DOMINANCE) is applied to the
@@ -336,7 +353,122 @@ export function detectRowDirections(
     for (let k = b.start; k <= b.end; k++) result[k] = "ltr";
   }
 
-  return result as ("ltr" | "rtl")[];
+  return { dirs: result as ("ltr" | "rtl")[], table };
+}
+
+// -- Table cells (2026-12-08) --------------------------------------------------
+
+// What separates two cells on a table row: the box-drawing verticals Claude
+// Code and TUIs draw, and the ASCII bar of a raw markdown table.
+const CELL_BAR = /[│┃║|]/;
+const SPACE = /\s/;
+// First strong character, for a cell's own paragraph direction (what an FSI
+// would pick).
+const STRONG_RTL = /[֐-׿؀-ۿݐ-ݿ]/;
+const STRONG_LTR = /[A-Za-zÀ-ɏ]/;
+
+/** One table cell whose text needs its own bidi isolate: `[start, end)` in
+ *  UTF-16 offsets of the row text, padding excluded. */
+export interface GridCell {
+  start: number;
+  end: number;
+  dir: "ltr" | "rtl";
+}
+
+/**
+ * The cells of a table row that hold Hebrew/Arabic, trimmed of the padding
+ * the program put around them.
+ *
+ * Why a row direction is not enough (Yossi's 7-column tmux table,
+ * 2026-12-08): xterm's DOM renderer splits a row into inline-block spans
+ * wherever the font's advance width changes, and Hebrew drawn from a
+ * fallback font has a different width from the Latin, so every Hebrew WORD
+ * ends up in its own span. An inline-block is atomic — a neutral to UAX #9 —
+ * so the browser reverses the letters inside each span but never the order
+ * of the spans: "פעילות אחרונה" painted as "אחרונה פעילות". And where the
+ * font does carry Hebrew at cell width, the whole row is ONE span, and the
+ * bars between two Hebrew cells resolve to R and get pulled into the RTL
+ * run, which swaps whole cells and moves the bars. Isolating each cell's
+ * text fixes both: inside the isolate the words take their logical order,
+ * and outside it the row is bars, spaces and isolates — neutrals — so it
+ * stays exactly the grid the program drew.
+ *
+ * `dir` is the cell's first strong character, so "ymux (אני זה)" stays an
+ * LTR cell with an RTL run in it and "פעילות אחרונה" is an RTL cell.
+ */
+export function gridCells(text: string): GridCell[] {
+  const out: GridCell[] = [];
+  let segStart = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && !CELL_BAR.test(text[i])) continue;
+    const cellStart = segStart;
+    let s = cellStart;
+    let e = i;
+    while (s < e && SPACE.test(text[s])) s++;
+    while (e > s && SPACE.test(text[e - 1])) e--;
+    segStart = i + 1;
+    if (s === e) continue;
+    const seg = text.slice(s, e);
+    if (!HEBREW.test(seg) && !ARABIC.test(seg)) continue;
+    let dir: "ltr" | "rtl" = "rtl";
+    for (const ch of seg) {
+      if (STRONG_RTL.test(ch)) break;
+      if (STRONG_LTR.test(ch)) { dir = "ltr"; break; }
+    }
+    if (dir === "rtl") {
+      // Yossi, 2026-12-08: Hebrew in a cell sits against the cell's RIGHT
+      // side. The program padded it on the left-aligned side, so an RTL cell
+      // takes its padding into the isolate — whitespace before the end of an
+      // isolate resolves to the isolate's level (UAX #9 L1), and in an RTL
+      // isolate that is the left. One space of margin stays on each side,
+      // next to the bars. Width is unchanged: same characters, same cells.
+      if (s > cellStart) s = Math.min(s, cellStart + 1);
+      if (e < i) e = Math.max(e, i - 1);
+    }
+    out.push({ start: s, end: e, dir });
+  }
+  return out;
+}
+
+/** A slice `[from, to)` of one span's text, and the index into the
+ *  `gridCells` result it belongs to (`-1`: outside every cell). */
+export interface GridPiece {
+  from: number;
+  to: number;
+  cell: number;
+}
+
+/**
+ * Cut a row's spans at the cell boundaries, so every piece lies wholly
+ * inside one cell or wholly outside all of them. Pure, so the DOM step in
+ * `terminalInstance.isolateGridCells` only clones spans and wraps runs.
+ * An empty span yields no pieces (the caller keeps it as it is).
+ */
+export function splitSpansAtCells(spanTexts: string[], cells: GridCell[]): GridPiece[][] {
+  const cuts = new Set<number>();
+  for (const c of cells) {
+    cuts.add(c.start);
+    cuts.add(c.end);
+  }
+  const cellAt = (pos: number): number => {
+    for (let k = 0; k < cells.length; k++) {
+      if (pos >= cells[k].start && pos < cells[k].end) return k;
+    }
+    return -1;
+  };
+  let off = 0;
+  return spanTexts.map((t) => {
+    const pieces: GridPiece[] = [];
+    let from = 0;
+    for (let k = 1; k <= t.length; k++) {
+      if (k === t.length || cuts.has(off + k)) {
+        pieces.push({ from, to: k, cell: cellAt(off + from) });
+        from = k;
+      }
+    }
+    off += t.length;
+    return pieces;
+  });
 }
 
 // -- The whole-pane direction decision (all DOM-renderer modes) ---------------
@@ -359,7 +491,7 @@ export type RowDirMode = "auto_per_line" | "force_rtl";
  * `text-align: right`: the run order is left-to-right, the whole run sits
  * against the right edge — "לטינית נשארת בימין, בלי היפוך".
  */
-export type RowDir = "ltr" | "rtl" | "ltr-end";
+export type RowDir = "ltr" | "rtl" | "ltr-end" | "ltr-grid";
 
 /**
  * Decide the `dir` of every visible row.
@@ -408,6 +540,11 @@ export function rowDirections(
   // `suppress` = a self-bidi TUI already emitted visual order; `auto` off is
   // the classic-terminal escape hatch. Both mean "no bidi from us".
   if (!o.auto || o.suppress) return texts.map(() => "ltr");
-  return detectRowDirections(texts, o.dominance);
+  const { dirs, table } = detectRowLayout(texts, o.dominance);
+  // 2026-12-08: a table row with Hebrew/Arabic in a cell is `ltr-grid` — LTR
+  // like the rest of its table, plus one bidi isolate per cell (gridCells).
+  return dirs.map((d, i) =>
+    table[i] && d === "ltr" && gridCells(texts[i]).length > 0 ? "ltr-grid" : d,
+  );
 }
 

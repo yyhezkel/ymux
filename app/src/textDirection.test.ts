@@ -12,6 +12,8 @@ import {
   RTL_DOMINANCE,
   stripPaneFrame,
   rowDirections,
+  gridCells,
+  splitSpansAtCells,
 } from "./textDirection.ts";
 
 const LTR = "ltr";
@@ -511,12 +513,15 @@ test("force_rtl: an empty viewport stays empty", () => {
   assert.deepEqual(rowDirections("force_rtl", [], ALL_KNOBS), []);
 });
 
-test("auto_per_line: unchanged — still delegates to detectRowDirections", () => {
+test("auto_per_line: delegates to detectRowDirections, a Hebrew table row is ltr-grid", () => {
+  // 2026-12-08: the one difference is `ltr-grid` — still dir="ltr", plus a
+  // bidi isolate per Hebrew cell (gridCells).
   const rows = ["ls -la", "שלום", "| שם | ערך |", "|-----|-----|"];
   for (const dominance of [true, false]) {
+    const want = detectRowDirections(rows, dominance).map((d, i) => (i === 2 ? "ltr-grid" : d));
     assert.deepEqual(
       rowDirections("auto_per_line", rows, { ...ALL_KNOBS, dominance }),
-      detectRowDirections(rows, dominance),
+      want,
       `dominance=${dominance}`,
     );
   }
@@ -552,4 +557,138 @@ test("Claude's box table with Hebrew cells stays a grid; the prose around it sta
   ];
   assert.deepEqual(detectRowDirections(rows), [RTL, LTR, LTR, LTR, LTR, LTR, RTL]);
   assert.deepEqual(detectRowDirections(rows, true), [RTL, LTR, LTR, LTR, LTR, LTR, RTL]);
+});
+
+// -- Table cells: each Hebrew cell is its own bidi isolate (2026-12-08) -------
+//
+// Yossi's 7-column tmux table on main d9c9a9f6: bars drifted, "פעילות אחרונה"
+// read "אחרונה פעילות", rows with ✅ / "(אני זה)" shifted. Cause: xterm's DOM
+// renderer puts each Hebrew word in its own inline-block span (the fallback
+// font's width differs), and an inline-block is atomic, so the browser never
+// reorders the words; with a font that has Hebrew at cell width the row is one
+// span and the bars between Hebrew cells join the RTL run. ✅ is in
+// unicodeIsolates.test.ts. These pin the pure half; the DOM half is
+// terminalInstance.isolateGridCells.
+
+const TMUX_TABLE = [
+  "הנה הסשנים הפעילים:",
+  "┌───┬──────────────┬───────────────┬────────┬───────┬───────────────┬───────┐",
+  "│ # │ tmux session │ פרויקט        │ תהליך  │ נוצר  │ פעילות אחרונה │ מחובר │",
+  "├───┼──────────────┼───────────────┼────────┼───────┼───────────────┼───────┤",
+  "│ 1 │ ymux-main    │ ymux (אני זה) │ claude │ 10:02 │ לפני 5 דקות   │ ✅    │",
+  "│ 2 │ scratch      │ (ריק)         │ bash   │ 09:11 │ לפני שעה      │       │",
+  "└───┴──────────────┴───────────────┴────────┴───────┴───────────────┴───────┘",
+];
+const cellText = (row: string) => gridCells(row).map((c) => [row.slice(c.start, c.end), c.dir]);
+
+test("grid: the Hebrew rows of a Claude table are ltr-grid, borders and prose are not", () => {
+  const GRID = "ltr-grid";
+  assert.deepEqual(rowDirections("auto_per_line", TMUX_TABLE, ALL_KNOBS), [
+    RTL, LTR, GRID, LTR, GRID, GRID, LTR,
+  ]);
+  // Same under the TUI dominance vote — a table is a grid either way.
+  assert.deepEqual(
+    rowDirections("auto_per_line", TMUX_TABLE, { ...ALL_KNOBS, dominance: true }),
+    [RTL, LTR, GRID, LTR, GRID, GRID, LTR],
+  );
+});
+
+test("grid: a pure-Latin table row stays plain ltr (nothing to isolate)", () => {
+  const rows = ["┌────┬────┐", "│ ab │ cd │", "│ שם │ x  │", "└────┴────┘"];
+  assert.deepEqual(rowDirections("auto_per_line", rows, ALL_KNOBS), [LTR, LTR, "ltr-grid", LTR]);
+});
+
+test("grid: force_rtl and the suppress path never produce ltr-grid", () => {
+  for (const d of rowDirections("force_rtl", TMUX_TABLE, ALL_KNOBS)) assert.notEqual(d, "ltr-grid");
+  for (const d of rowDirections("auto_per_line", TMUX_TABLE, { ...ALL_KNOBS, suppress: true })) {
+    assert.equal(d, LTR);
+  }
+});
+
+test("grid cells: one isolate per Hebrew cell — words stay in logical order", () => {
+  // Defect 3: "פעילות אחרונה" is ONE cell, so both words sit in one rtl
+  // isolate and the browser orders them — never two separate pieces.
+  const header = TMUX_TABLE[2];
+  assert.deepEqual(
+    cellText(header).map(([t, d]) => [String(t).trim(), d]),
+    [["פרויקט", RTL], ["תהליך", RTL], ["נוצר", RTL], ["פעילות אחרונה", RTL], ["מחובר", RTL]],
+  );
+});
+
+test("grid cells: an rtl cell takes its padding, so Hebrew sits on the cell's right", () => {
+  // Yossi, 2026-12-08: "שהעברית בתוך התא - יהיה מיושר לימין". The isolate
+  // spans the whole cell minus one margin space at each bar; padding inside
+  // an rtl isolate lands on its left.
+  const row = TMUX_TABLE[4];
+  for (const c of gridCells(row).filter((x) => x.dir === RTL)) {
+    assert.equal(row.slice(c.start - 2, c.start), "│ ", "one margin space after the left bar");
+    assert.equal(row.slice(c.end, c.end + 2), " │", "one margin space before the right bar");
+  }
+  const busy = gridCells(row).map((c) => row.slice(c.start, c.end))[1];
+  assert.equal(busy, "לפני 5 דקות  ");
+});
+
+test("grid cells: a Latin-first cell is an ltr isolate, trimmed to its text", () => {
+  // "ymux (אני זה)": the Latin keeps the cell LTR, the Hebrew run inside is
+  // still ordered by the browser — "(אני זה)" no longer reads "(זה אני)".
+  // Its padding stays outside, so it keeps Claude's left alignment.
+  assert.deepEqual(cellText(TMUX_TABLE[4]).slice(0, 1), [["ymux (אני זה)", LTR]]);
+  // "(ריק)": first strong char is Hebrew, so rtl — parentheses included.
+  assert.equal(String(cellText(TMUX_TABLE[5])[0][0]).trim(), "(ריק)");
+  assert.equal(cellText(TMUX_TABLE[5])[0][1], RTL);
+});
+
+test("grid cells: cells without Hebrew, empty cells and borders yield nothing", () => {
+  assert.deepEqual(gridCells(TMUX_TABLE[1]), []);
+  assert.deepEqual(gridCells("│ 1 │ ymux │       │"), []);
+  assert.deepEqual(gridCells(""), []);
+  // A bar is never inside a cell: the bars are what keep the grid.
+  for (const row of TMUX_TABLE) {
+    for (const c of gridCells(row)) assert.ok(!/[│|]/.test(row.slice(c.start, c.end)));
+  }
+});
+
+test("grid cells: ASCII markdown bars split cells too", () => {
+  assert.deepEqual(cellText("| שם | ערך |").map(([t]) => String(t).trim()), ["שם", "ערך"]);
+});
+
+test("splitSpansAtCells: pieces never straddle a cell edge, and cover every char", () => {
+  const row = TMUX_TABLE[2];
+  const cells = gridCells(row);
+  // xterm's span shapes: (a) one span per Hebrew word (fallback font) and
+  // (b) one span for the whole row (a font with Hebrew at cell width).
+  const words = row.split(/([֐-׿]+)/).filter((x) => x.length > 0);
+  for (const spans of [words, [row]]) {
+    const plan = splitSpansAtCells(spans, cells);
+    let off = 0;
+    let rebuilt = "";
+    for (let i = 0; i < spans.length; i++) {
+      let pos = 0;
+      for (const p of plan[i]) {
+        assert.equal(p.from, pos, "pieces are contiguous");
+        const a = off + p.from;
+        const b = off + p.to;
+        rebuilt += row.slice(a, b);
+        const inCell = cells.findIndex((c) => a >= c.start && a < c.end);
+        assert.equal(p.cell, inCell);
+        if (p.cell >= 0) assert.ok(b <= cells[p.cell].end, "piece ends inside its cell");
+        else assert.ok(!cells.some((c) => a < c.start && b > c.start), "outside piece stops at a cell");
+        pos = p.to;
+      }
+      assert.equal(pos, spans[i].length, "every char of the span is covered");
+      off += spans[i].length;
+    }
+    assert.equal(rebuilt, row);
+  }
+  // The header's two-word cell is one cell id across the word spans.
+  const plan = splitSpansAtCells(words, cells);
+  const ids = new Set<number>();
+  words.forEach((w, i) => {
+    if (w === "פעילות" || w === "אחרונה") for (const p of plan[i]) ids.add(p.cell);
+  });
+  assert.equal(ids.size, 1, "both words of 'פעילות אחרונה' share one isolate");
+});
+
+test("splitSpansAtCells: an empty span yields no pieces", () => {
+  assert.deepEqual(splitSpansAtCells(["", "ab"], []), [[], [{ from: 0, to: 2, cell: -1 }]]);
 });
