@@ -1,9 +1,10 @@
 import { createEffect, createMemo, createSignal, For, Show, on, onCleanup } from "solid-js";
+import { Portal } from "solid-js/web";
 import { backend } from "./backend";
 import type { KillSessionOutcome, SessionSummary, TmuxSessionInfo } from "./types";
 import { sessionDisplay } from "./paneTitle";
 import { currentLanguage, t } from "./i18n";
-import { IconClose, IconFolder, IconRefresh, IconTerminal } from "./icons";
+import { IconFolder, IconRefresh, IconTerminal } from "./icons";
 import { pathKey } from "./diffModel";
 import { createLogger } from "./logger";
 import { overviewVerdict, type OverviewVerdict, type QueueRow, type QueueStatus } from "./queueModel";
@@ -33,6 +34,12 @@ const log = createLogger("SESSIONS");
 // a restart. A run keeps going while the dialog is closed and lands in the
 // store of the machine it was started on, whichever one is open by then.
 //
+// 2026-12-08 (later): no longer a modal. It is the Sessions TAB of the
+// Activity panel (ActivityPanel.tsx). The component itself stays mounted in
+// App, outside the panel, and portals its content into the host element the
+// tab hands it (`host`) — so switching tabs, or moving the panel between
+// drawer / float / fullscreen, remounts only the DOM, never this state.
+//
 // BRIEF: a row whose session is mounted on a pane with a current Queue state
 // shows that state, free and at once, and cannot be ticked (`overviewVerdict`).
 // Only the other rows need the LLM. Its verdict stays in this window: the
@@ -61,7 +68,11 @@ const QUEUE_PILL: Record<QueueStatus, SessionSummary["status"]> = {
 const RENAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 interface Props {
+  /** The Sessions tab is showing (panel open, this tab selected). */
   open: boolean;
+  /** The tab's body element to portal into; absent while the tab is not
+   *  mounted. Rendering needs both `open` and `host`. */
+  host?: HTMLElement;
   workspaceId?: string;
   workspaceName?: string;
   /** Root (machine) workspace of `workspaceId`: the key summaries are kept
@@ -71,7 +82,6 @@ interface Props {
   paneRows: QueueRow[];
   /** Windows local workspace: zellij, which refuses rename (docs/ZELLIJ.md §1). */
   isZellij: boolean;
-  onClose: () => void;
   /** Open the session on a screen of its own (a child workspace row in the
    *  tree, attached to it). App owns the flow; it needs the whole row for
    *  the display name and the directory. */
@@ -329,14 +339,15 @@ export function SessionsOverviewWindow(p: Props) {
     ),
   );
 
-  // Esc closes — unless an inline rename is open, where Esc cancels that.
+  // Esc cancels an inline rename. Closing the panel is the panel chrome's
+  // job now, so a bare Esc with no rename open is left alone.
   createEffect(() => {
-    if (!p.open) return;
+    if (!p.open || !renaming()) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      if (renaming()) setRenaming(null);
-      else p.onClose();
+      e.stopPropagation();
+      setRenaming(null);
     };
     window.addEventListener("keydown", onKey, true);
     onCleanup(() => window.removeEventListener("keydown", onKey, true));
@@ -441,9 +452,10 @@ export function SessionsOverviewWindow(p: Props) {
   };
 
   return (
-    <Show when={p.open}>
-      <div class="modal-backdrop" onClick={p.onClose}>
-        <div class="modal sessions-overview" onClick={(e) => e.stopPropagation()}>
+    <Show when={p.open && p.host}>
+      {(host) => (
+      <Portal mount={host()}>
+        <div class="sessions-overview">
           <div class="settings-head">
             <h3>{t("sessions.title", { workspace: p.workspaceName ?? "" })}</h3>
             <span class="sessions-head-note">
@@ -483,9 +495,6 @@ export function SessionsOverviewWindow(p: Props) {
               onClick={() => void load()}
             >
               <IconRefresh />
-            </button>
-            <button class="feed-x" title={t("common.close")} onClick={p.onClose}>
-              <IconClose />
             </button>
           </div>
 
@@ -738,7 +747,8 @@ export function SessionsOverviewWindow(p: Props) {
             </Show>
           </div>
         </div>
-      </div>
+      </Portal>
+      )}
     </Show>
   );
 }

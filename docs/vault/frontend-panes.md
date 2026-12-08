@@ -26,6 +26,7 @@ covers:
   - app/src/TicketsPanel.tsx
   - app/src/TicketModal.tsx
   - app/src/QueuePanel.tsx
+  - app/src/ActivityPanel.tsx
   - app/src/FeedPanel.tsx
   - app/src/NotificationCenter.tsx
   - app/src/AddonsWindow.tsx
@@ -238,10 +239,23 @@ used **only** to render the URL card.
 
 ## Agent surface
 
+**`ActivityPanel.tsx` (2026-12-08)** — Notifications, the Queue and Active sessions as
+three tabs of ONE `PanelSurface` (drawer 560 px default, `ymux.drawer-width.activity`;
+float `ymux.panel-activity-geometry`). Chrome only: a `role="tablist"` strip, each tab
+with its own count (`ActivityCounts` from App — unread / waiting-or-stuck agents /
+summaries in flight), and a `Switch` over the selected tab. The bodies are App's thunks
+(`notificationsBody`, `queueBody`), so each tab renders exactly what its own panel did;
+the header actions (mark all read, clear) show only on the Notifications tab. The
+Sessions tab renders a bare `.activity-sessions-host` div and reports it through
+`onSessionsHost` on mount / cleanup — `SessionsOverviewWindow` is mounted in App and
+portals into it, so neither a tab switch nor a surface change loses its state. Tab state
+and the last-tab persistence live in `panels.ts` (`frontend-shell.md`).
+
 **`NotificationCenter.tsx` (170)** — unifies the two notification streams (OSC 9/99/777
 from terminals, RPC/agent notifications from Claude hooks) into one filterable,
 read-aware timeline. The item list and read set live in `App.tsx`; this component is
-presentational and owns only the active filter. Each item carries its originating pane
+presentational and owns only the active filter. It is the Activity panel's
+Notifications tab. Each item carries its originating pane
 when known, so a click lands on the exact pane.
 
 **`FeedPanel.tsx` (191)** — the allow/deny cards. The feed mixes cards from every
@@ -255,7 +269,8 @@ list, and the dialog that finalizes a captured element into a ticket on disk. **
 capture came from an untrusted page**, so the element HTML is rendered as **text, never
 as markup**, and the preview is collapsed by default.
 
-**`QueuePanel.tsx` (BRIEF)** — the cross-workspace agent Queue: every agent pane
+**`QueuePanel.tsx` (BRIEF)** — exports `QueueBody`, the Activity panel's Queue tab
+(no chrome of its own since 2026-12-08): every agent pane
 grouped by workspace with a count and a "needs you" badge, rows sorted by
 `queueModel.ts`'s buckets (blocked/stuck → waiting-for-you → done/closed →
 running), each row = status emoji (🔄 ⏸️ ⚠️ 💤 ✅) + pane title + the
@@ -263,8 +278,7 @@ running), each row = status emoji (🔄 ⏸️ ⚠️ 💤 ✅) + pane title + t
 after a stop) + age. **Owns no verdicts** — App hands it the same
 `allPaneAgentRows()` the sidebar derives from; this file only paints (all brief
 text renders as plain text with `dir="auto"`, never markup — it is agent
-output). Row click = `handleSetActive` + `focusPane`; a drawer closes itself on
-jump. Rides the shared PanelSurface lifecycle like Tickets. The row itself is
+output). Row click = `jumpToPane`; a drawer closes itself on jump. The row itself is
 `QueueRowView` from `QueueRow.tsx` (Phase 105, with `STATUS_EMOJI` and `relAge`),
 shared with the Briefing card and the Context Rail — see `frontend-shell.md`.
 `BRIEF_SNIPPET` (the empty state's copy-paste CLAUDE.md block) is the raw text of
@@ -291,10 +305,12 @@ skills. Both are self-contained specifically so they do not bloat `SettingsModal
 meaning "could not ask"); a failed connect shows as the list error, never as "no
 sessions". Row display names come from `sessionDisplay`
 in `paneTitle.ts` since Phase 91 (shared with the sessions strip and "Open"). Phase 90, the workspace right-click
-**Active sessions…** dialog. A plain `.modal` stretched to the viewport (not a
-`PanelSurface`: it has no drawer/float life, it is a full-screen table you open, act in,
-and close), header pattern from `PortsWindow`, table class from the Monitor
-(`.ins-an-table`). **Summaries are pulled, never pushed** (90.C, Yossi via PR #41): every
+**Active sessions…** view. Since 2026-12-08 it is the Activity panel's **Sessions
+tab**, no longer a viewport-sized `.modal`: App keeps the component mounted and it
+renders, through a Solid `Portal`, into the `host` element the tab hands it, only while
+`open && host`. It has no close button and no Esc-to-close of its own (the panel chrome
+closes; Esc only cancels an inline rename). Header pattern from `PortsWindow`, table
+class from the Monitor (`.ins-an-table`). **Summaries are pulled, never pushed** (90.C, Yossi via PR #41): every
 chunk is a real `claude -p` on the machine and a host holds many sessions the user does not
 care about, so selection is the cost control. `pane_list_tmux_sessions` with
 `projectPath: null` renders the table at once and nothing else happens until the user ticks
@@ -312,7 +328,8 @@ re-arms after 3 s). Summaries are screen-derived content: rendered, never passed
 `log.*` (Rule #1).
 
 **Nothing is lost on close (2026-12-08).** The component is always mounted (App renders it
-unconditionally; only its `<Show>` toggles), so closing drops only the transient row UI
+unconditionally; only its `<Show>` toggles), so closing the panel, switching tabs or
+moving the panel between drawer / float / fullscreen drops only the transient row UI
 (armed Kill, inline rename) — the list, the selection, the scope and a running summarize
 all survive, and every open refreshes the list in place. Summaries live in
 **`sessionsOverviewStore.ts`**: `localStorage["ymux.sessions-overview.<root id>"]` =
@@ -325,7 +342,8 @@ machine's store, so it finishes even if the dialog closes or another machine is 
 (one run at a time across machines; spinners only on the machine it belongs to). The list
 call has its own request counter (`listReq`), bumped on close and machine change, so a
 late list never lands on the wrong machine. `overviewInFlight` (module signal, exported
-from this file) is the header button's badge — see `frontend-shell.md`.
+from this file) feeds the Activity button's badge and the Sessions tab count — see
+`frontend-shell.md`.
 
 **Folder scope (2026-12-06).** Opened from a project-folder header (`is_folder ||
 is_project_root`), App passes `scopePath` (the header cwd) and `scopeSessionNames` (the
