@@ -924,9 +924,9 @@ pub(crate) struct BriefOptions {
     /// because it changes what the agent writes in its answers.
     pub inject_protocol: bool,
     /// The language the agent writes brief VALUES in: `auto` (default —
-    /// no instruction, the conversation's language), `he` or `en`. Added
-    /// as one rule after the protocol block (`context_store::lang_rule`);
-    /// keys and status words stay ASCII.
+    /// the UI language, `context_store::effective_brief_lang`), `he` or
+    /// `en`. Added as one rule after the protocol block
+    /// (`context_store::lang_rule`); keys and status words stay ASCII.
     pub values_lang: String,
 }
 

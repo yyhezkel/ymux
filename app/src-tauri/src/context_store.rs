@@ -679,17 +679,37 @@ pub(crate) fn build_injection(
 /// copy-paste snippet (`BRIEF_SNIPPET`), so the two cannot drift.
 const BRIEF_PROTOCOL: &str = include_str!("../../src/brief-protocol.txt");
 
-/// The extra protocol line for Settings → General → Briefing → *Brief
-/// language* (`settings.brief.values_lang`). `auto` (the default) and any
-/// unknown value add nothing, so the agent keeps the conversation's
-/// language. Keys and the `status` words must stay ASCII: the parser
-/// matches them literally, while values may be in any script.
+/// Resolve Settings → General → Briefing → *Brief language*
+/// (`settings.brief.values_lang`) against the UI language
+/// (`settings.i18n.language`). `auto` (the default) follows the UI: with
+/// no rule the agent copied the English protocol text and wrote English
+/// briefs into a Hebrew UI (Yossi, 2026-12-08). An explicit `he` / `en`
+/// wins over the UI.
+pub(crate) fn effective_brief_lang<'a>(values_lang: &'a str, ui_lang: &'a str) -> &'a str {
+    if values_lang == "auto" {
+        ui_lang
+    } else {
+        values_lang
+    }
+}
+
+/// The extra protocol line for the resolved brief language
+/// (`effective_brief_lang`). An unknown value adds nothing, so the agent
+/// keeps the conversation's language. Keys and the `status` words must
+/// stay ASCII: the parser matches them literally, while values may be in
+/// any script.
 pub(crate) fn lang_rule(lang: &str) -> Option<&'static str> {
     match lang {
         "he" => Some(
             "Language: write every brief VALUE in Hebrew. Keep the keys and the \
              status words (working, waiting-for-you, stuck, done) in English, \
              exactly as shown.",
+        ),
+        "ar" => Some(
+            "Language: write every brief VALUE in Arabic. Keep the keys and the              status words (working, waiting-for-you, stuck, done) in English,              exactly as shown.",
+        ),
+        "ru" => Some(
+            "Language: write every brief VALUE in Russian. Keep the keys and the              status words (working, waiting-for-you, stuck, done) in English,              exactly as shown.",
         ),
         "en" => Some(
             "Language: write every brief VALUE in English, even when the \
@@ -734,7 +754,8 @@ pub(crate) fn injection_for_hook(
         (
             settings.brief.inject_context,
             settings.brief.inject_protocol,
-            settings.brief.values_lang.clone(),
+            effective_brief_lang(&settings.brief.values_lang, &settings.i18n.language)
+                .to_string(),
         )
     };
     let context = if context_on {
@@ -1066,6 +1087,15 @@ mod tests {
             assert!(rule.contains("waiting-for-you"), "{lang}: status words named");
         }
         assert!(lang_rule("he").is_some_and(|r| r.contains("Hebrew")));
+    }
+
+    #[test]
+    fn auto_brief_language_follows_the_ui() {
+        assert_eq!(effective_brief_lang("auto", "he"), "he");
+        assert_eq!(effective_brief_lang("auto", "en"), "en");
+        assert_eq!(effective_brief_lang("en", "he"), "en", "explicit wins");
+        assert_eq!(effective_brief_lang("he", "en"), "he", "explicit wins");
+        assert!(lang_rule("ar").is_some_and(|r| r.contains("Arabic")));
     }
 
     #[test]

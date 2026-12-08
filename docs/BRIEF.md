@@ -23,7 +23,15 @@ goal: the session's overall goal, one imperative line
 done: when this session counts as done, one line
 ```
 
-Every value is ≤ 80 chars, imperative, and one line.
+Every value is ≤ 80 chars, imperative, and one line. The brief is read at a
+glance by someone who did not see the turn, so (2026-12-08, after Yossi could
+not act on "ask: Close #180 as already applied on main?"):
+
+- `ask` names the thing, not only its number: "Merge PR #180 (35-package deps
+  bump)?".
+- `rec` states what the recommended answer costs.
+- `task` tracks the current question, not the session's original task.
+- No commit SHAs and no internal jargon.
 
 `goal` and `done` are **sticky** (added in the Phase 105 follow-up). Write them
 in the first brief, and again only when they change. The per-session context
@@ -44,11 +52,18 @@ Rules the desktop parser enforces / tolerates:
 
 **Language of the values.** Settings → General → Briefing → *Brief language*
 (`settings.brief.values_lang`: `auto`, the default, or `he` / `en`). The setting
-works at the source. With `he` or `en`, `context.inject` adds one line after the
-protocol block (`context_store::lang_rule`) that tells the agent to write every
-VALUE in that language and to keep the keys and the `status` words in English,
-exactly as written. `auto` adds nothing. It applies to sessions that start after
-the change, and only while *Teach sessions the brief format* is on.
+works at the source. `context.inject` adds one line after the protocol block
+(`context_store::lang_rule`) that tells the agent to write every VALUE in that
+language and to keep the keys and the `status` words in English, exactly as
+written. `auto` follows the app's UI language (`settings.i18n.language`, via
+`context_store::effective_brief_lang`; rules exist for he / en / ar / ru, any
+other UI language adds nothing). Until 2026-12-08 `auto` added nothing, and an
+agent then copied the English protocol text, so a Hebrew UI got English briefs.
+
+The rule is only sent at SessionStart (`startup`, `resume`, `clear`, `compact`),
+so a running session keeps the language it was taught until its next `/clear`,
+`/compact` or restart. It applies only while *Teach sessions the brief format* is
+on, and only to sessions whose hook reaches the desktop (see Limits below).
 
 No block? The desktop synthesizes a **degraded** brief (status `done`, delta =
 first line of the message) and never invents an `ask`.
@@ -106,8 +121,12 @@ two cannot drift.
 format* (`settings.brief.inject_protocol`, on by default). It is separate from
 `inject_context`.
 
-**Limits:** the Go daemon does not answer `context.inject`, so a session that
-dials the daemon does not get the block. The hook fails open at about 300 ms.
+**Limits:** the Go daemon answers `context.inject` with context only, never the
+protocol block or the language rule (`server/internal/term/inject.go`), so a
+session the browser created does not learn the format. A session on a remote
+SSH workspace dials the *desktop* through the reverse tunnel
+(`YMUX_SOCKET_ADDR`, `docs/vault/cli.md` § Transport selection) and does get
+both. The hook fails open at its budget (1000 ms, `YMUX_CONTEXT_TIMEOUT_MS`).
 
 ## Privacy
 

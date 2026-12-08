@@ -31,8 +31,8 @@ inject_context: boolean,
 inject_protocol: boolean, 
 /**
  * The language the agent writes brief VALUES in: `auto` (default —
- * no instruction, the conversation's language), `he` or `en`. Added
- * as one rule after the protocol block (`context_store::lang_rule`);
- * keys and status words stay ASCII.
+ * the UI language, `context_store::effective_brief_lang`), `he` or
+ * `en`. Added as one rule after the protocol block
+ * (`context_store::lang_rule`); keys and status words stay ASCII.
  */
 values_lang: string, };

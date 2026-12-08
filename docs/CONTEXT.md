@@ -102,16 +102,11 @@ Top to bottom:
    lines by CSS and gets "Show all". "▸ original prompt" opens the session's
    first prompt when it differs. When only the Queue's clipped copy exists, a
    hint says so.
-2. **Progress log (N)**: collapsed by default. It holds every ✔ delta and ✅
-   closed line except the newest turn's delta, which the card already shows
-   (`olderEntries`), newest first, with clock time. Degraded turns are dimmed.
-3. **Earlier sessions in this pane (N)**: a toggle that lists the pane's older
-   sessions, for example after a restarted `claude` or a `/clear`. Each one shows
-   its prompt block and its brief card inline. The toggle resets when focus moves
-   to another pane.
-4. **The brief card, anchored** at the bottom of the rail, outside the scroll
-   area (at most 62 % of the rail's height, scrolling on its own). It is built
-   from the latest `turn` line:
+2. **The brief card**, right under the prompt, in the same scroll. Until the
+   2026-12-08 follow-up it was anchored at the bottom of the rail, which left
+   half the rail blank between the prompt and the card on a short session
+   (Yossi's live test of main d9c9a9f6). It is built from the latest `turn`
+   line:
 
    ```
    ● [status badge] [no brief]                         4m
@@ -142,6 +137,15 @@ Top to bottom:
      first prompt, which now sits at the top.
    - With no turn yet, the card says that a brief will appear after the first
      turn.
+3. **Progress log (N)**: **open** by default, under the card. It holds every ✔
+   delta and ✅ closed line except the newest turn's delta, which the card
+   already shows (`olderEntries`), newest first, with clock time. Degraded
+   turns are dimmed. Collapsing it is remembered per session until the rail
+   remounts.
+4. **Earlier sessions in this pane (N)**: a toggle that lists the pane's older
+   sessions, for example after a restarted `claude` or a `/clear`. Each one shows
+   its prompt block and its brief card inline. The toggle resets when focus moves
+   to another pane.
 
 **Empty states.** Each is a one-line hint, never the whole workspace:
 - No focused pane: "focus a pane".

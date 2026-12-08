@@ -606,12 +606,14 @@ readable, not usable"): the scrolling `.context-rail-body` holds
 **`PromptBlock`** ("What you sent": `sentPrompt(current, row.brief.last_prompt,
 row.brief.prompt_ms)` — the persisted `last_prompt`, else the Queue's clipped
 copy, else the first prompt; wrapped, CSS-clamped to 5 lines with "Show all"
-when `isLongText`; "▸ original prompt" when the first prompt differs), then
+when `isLongText`; "▸ original prompt" when the first prompt differs), then,
+right under it in the same scroll, **`BriefCard`** for the current session
+(it was anchored outside the scroll in a `.context-rail-foot` until Yossi's
+live test of d9c9a9f6 showed half the rail blank between prompt and card), then
 **`ProgressLog`** (`olderEntries`: the ✔/✅ history minus the newest turn's
-delta, collapsed by default, wrapped, clock time), then the "earlier sessions in
-this pane (N)" toggle (resets on a pane change; each earlier session renders its
-`PromptBlock` + an inline `BriefCard`). Below the body, OUTSIDE the scroll,
-`.context-rail-foot` anchors **`BriefCard`** for the current session: head =
+delta, OPEN by default — its expand key records a hide — wrapped, clock time),
+then the "earlier sessions in this pane (N)" toggle (resets on a pane change;
+each earlier session renders its `PromptBlock` + a `BriefCard`). The card: head =
 `AgentLight` (or the turn's status icon) + `briefBadge` pill
 (`context.status.<status|closed>`) + a "no brief" tag on a degraded turn + age;
 the task as a bold wrapped line; when `needsYou` (waiting-for-you / stuck / an
@@ -624,7 +626,7 @@ label:value rows, no `oneLine` clipping (removed with `cardGoal` / `waitingText`
 / `doneCount`). Empty states are one-line hints
 (`context.noPane` / `context.noSession`); an agent pane with no session record
 still shows its live row (plus the Queue's prompt in `PromptBlock`). Expand state
-is one `Set` keyed `<session id>:prompt|orig|log`, so a refetch doesn't collapse
+is one `Set` keyed `<session id>:prompt|orig|log-hidden`, so a refetch doesn't collapse
 what the user opened. Collapsed = a plain 36 px
 strip. The resizer is the inline-start edge; the drag delta flips sign under
 RTL. `contextModel.ts` is pure (wire types mirrored by hand from
