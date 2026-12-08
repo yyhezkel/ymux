@@ -8129,3 +8129,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 
 [2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
 - Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
+
+[2026-12-08] Workspaces sidebar: search box + Ctrl+Shift+F to focus it
+  Task: Yossi had to scroll the sidebar to find a project folder. Added a filter box under the sidebar header (full mode).
+  Result: case-insensitive substring over name / card title / cwd; ancestors of a match and descendants of a matching folder stay; collapsed headers/groups open while a query is set; Esc clears, second Esc blurs; composes with the live-only toggle; not persisted. New shortcut `focus_sidebar_search` (Ctrl+Shift+F, general group, rebindable) widens an icons rail first. i18n en/he/ar/ru.
+  Files: app/src/Sidebar.tsx, app/src/App.tsx, app/src/sidebar.css, app/src/shortcuts.ts, app/src/bindings/Shortcuts.ts, app/src-tauri/src/settings.rs, app/src/i18n/*.json, docs/vault/frontend-{shell,lib}.md, docs/vault/backend-wizards.md, .vault-lock.json.
+  Compiles-untested until CI + live run.

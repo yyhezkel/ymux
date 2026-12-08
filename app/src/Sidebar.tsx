@@ -133,6 +133,9 @@ interface Props {
   // Phase 62.B (item I) / 65.P: two-mode sidebar — full / icons.
   mode: SidebarMode;
   onSetMode: (mode: SidebarMode) => void;
+  /** Hands App the search box, so the `focus_sidebar_search` shortcut can
+   *  focus it. Called again whenever the box remounts (icons → full). */
+  searchInputRef?: (el: HTMLInputElement) => void;
   // Live pixel width of the rail. `full` mode is resizable down to 160px,
   // where there is no room for the whole status cluster; the CSS drops the
   // least urgent markers off `[data-narrow]` rather than letting them
@@ -587,12 +590,46 @@ export function Sidebar(p: Props) {
     if (depth > 8) return false;
     return (childrenOf().get(w.id) ?? []).some((k) => isLiveTree(k, depth + 1));
   };
-  const rowVisible = (w: Workspace): boolean => !liveOnly() || isLiveTree(w);
+  // Search box: a case-insensitive substring over the row's name, its card
+  // title and its cwd. A row stays when it matches, when an ancestor matches
+  // (search a folder, see its screens) or when a descendant does (a screen
+  // keeps its machine / folder headers). While a query is set, collapsed
+  // headers and groups render open — otherwise a match inside one would be
+  // counted but invisible. Not persisted: a stale filter on the next launch
+  // would look like lost workspaces.
+  const [query, setQuery] = createSignal("");
+  const needle = () => query().trim().toLowerCase();
+  const searching = () => needle().length > 0;
+  const filtering = () => liveOnly() || searching();
+  const byId = createMemo(() => new Map(p.workspaces.map((w) => [w.id, w])));
+  const selfMatches = (w: Workspace, q: string): boolean =>
+    [w.name, cardInfoOf(w).title, w.cwd ?? ""].some((s) => s.toLowerCase().includes(q));
+  const descendantMatches = (w: Workspace, q: string, depth = 0): boolean => {
+    if (depth > 8) return false;
+    return (childrenOf().get(w.id) ?? []).some(
+      (k) => selfMatches(k, q) || descendantMatches(k, q, depth + 1),
+    );
+  };
+  const ancestorMatches = (w: Workspace, q: string): boolean => {
+    let cur = w.parent_id ? byId().get(w.parent_id) : undefined;
+    for (let i = 0; cur && i <= 8; i++) {
+      if (selfMatches(cur, q)) return true;
+      cur = cur.parent_id ? byId().get(cur.parent_id) : undefined;
+    }
+    return false;
+  };
+  const matchesSearch = (w: Workspace): boolean => {
+    const q = needle();
+    if (!q) return true;
+    return selfMatches(w, q) || ancestorMatches(w, q) || descendantMatches(w, q);
+  };
+  const rowVisible = (w: Workspace): boolean =>
+    (!liveOnly() || isLiveTree(w)) && matchesSearch(w);
   const visibleUngrouped = () => groupedWorkspaces().ungrouped.filter(rowVisible);
   const visibleMembers = (gid: string) =>
     (groupedWorkspaces().byGroup.get(gid) ?? []).filter(rowVisible);
   const nothingVisible = () =>
-    liveOnly()
+    filtering()
     && p.workspaces.length > 0
     && visibleUngrouped().length === 0
     && sortedGroups().every((g) => visibleMembers(g.id).length === 0);
@@ -674,6 +711,30 @@ export function Sidebar(p: Props) {
           <IconActivity size={13} />
         </button>
       </div>
+      {/* Full mode only: the icons strip has no room for text, and the
+          shortcut switches the rail to full before it focuses this. */}
+      <Show when={p.mode === "full" && p.workspaces.length > 0}>
+        <div class="sidebar-search">
+          <input
+            ref={(el) => p.searchInputRef?.(el)}
+            type="search"
+            class="sidebar-search-input"
+            placeholder={t("sidebar.search.placeholder")}
+            aria-label={t("sidebar.search.placeholder")}
+            value={query()}
+            spellcheck={false}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              // Ours, not App's: a bare Escape there un-maximizes a pane.
+              e.preventDefault();
+              e.stopPropagation();
+              if (query()) setQuery("");
+              else e.currentTarget.blur();
+            }}
+          />
+        </div>
+      </Show>
       <div class="sidebar-list">
         {/* Design Pass 01 (#1): friendly CTA card while the list is empty,
             so a fresh sidebar isn't just blank above the action buttons. */}
@@ -688,9 +749,11 @@ export function Sidebar(p: Props) {
           </div>
         </Show>
         <Show when={nothingVisible()}>
-          <div class="sidebar-live-empty">{t("sidebar.liveOnly.empty")}</div>
+          <div class="sidebar-live-empty">
+            {searching() ? t("sidebar.search.empty") : t("sidebar.liveOnly.empty")}
+          </div>
         </Show>
-        <Show when={p.groups.length > 0 && (!liveOnly() || visibleUngrouped().length > 0)}>
+        <Show when={p.groups.length > 0 && (!filtering() || visibleUngrouped().length > 0)}>
           <div
             data-group-id=""
             class={`group-header ${dropIntoGroup(null) ? "drop-into" : ""}`}
@@ -703,7 +766,7 @@ export function Sidebar(p: Props) {
         <For each={visibleUngrouped()}>
           {(w) => renderWorkspaceItem(w)}
         </For>
-        <For each={sortedGroups().filter((g) => !liveOnly() || visibleMembers(g.id).length > 0)}>
+        <For each={sortedGroups().filter((g) => !filtering() || visibleMembers(g.id).length > 0)}>
           {(g) => {
             const members = () => visibleMembers(g.id);
             const collapsed = () => g.is_collapsed;
@@ -820,7 +883,7 @@ export function Sidebar(p: Props) {
                     </For>
                   </div>
                 </Show>
-                <Show when={!collapsed()}>
+                <Show when={!collapsed() || searching()}>
                   <For each={members()}>{(w) => renderWorkspaceItem(w)}</For>
                 </Show>
               </>
@@ -896,7 +959,7 @@ export function Sidebar(p: Props) {
     return (
       <>
         {renderWorkspaceRow(w, depth)}
-        <Show when={!w.is_collapsed}>
+        <Show when={!w.is_collapsed || searching()}>
           <For each={kids().filter(rowVisible)}>{(k) => renderWorkspaceSubtree(k, depth + 1, chain)}</For>
         </Show>
       </>

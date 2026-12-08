@@ -239,6 +239,21 @@
   text-align: center;
 }
 .sidebar.icons .sidebar-live-empty { display: none; }
+.sidebar-search {
+  padding: 6px 8px 2px;
+}
+.sidebar-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font-size: var(--w-fs-sm);
+  color: var(--w-text);
+  background: var(--w-surface-hi);
+  border: 1px solid var(--w-border);
+  border-radius: var(--w-r-sm);
+  outline: none;
+}
+.sidebar-search-input:focus { border-color: var(--w-accent); }
 .sidebar-header .sidebar-logo {
   /* em, so the mark tracks the wordmark instead of being pinned at 22px
      while the type around it grows. */
