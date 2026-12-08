@@ -8187,6 +8187,17 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
   Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.
 
+[2026-12-08] Context Rail: brief card pinned back to the bottom (follow-up to PR #133)
+  Task: Yossi's live test of main 86e189eb: Hebrew card + "What you sent" on top are good, but the card must sit in a fixed place at the BOTTOM of the rail. Restored .context-rail-foot (outside the scroll, max 62%), the progress log stays open by default in the body above it.
+  Files: app/src/ContextRail.tsx, app/src/App.css, docs/CONTEXT.md, docs/vault/frontend-shell.md + lock
+  Result: compiles-untested until CI + live look at the rail.
+
+[2026-12-08] Sidebar card "1" stuck after entering the session
+  Root cause: the card count comes from paneNotified (hook/OSC notification on the pane), which only focusPane cleared (mousedown in the pane). Entering a session from the sidebar sets activePaneId through handleSetActive, so the mark stayed; and focus never marked the notification read, so the Activity badge's unread count stayed too.
+  Fix: markPaneSeen(pid) on every activePaneId change (effect) and in focusPane: clears the mark + marks read the pane's (and the workspace-level) notifications (notifSeen.ts, pure, tested). The 2s auto-clear on the active pane marks read only when the window has focus.
+  Files: app/src/App.tsx, notifSeen.ts(+test), docs/vault/frontend-shell.md + lock.
+  Result: compiles-untested until CI + a live run. Not reproduced live: a needs-input/stuck Queue row also counts in the badge and is untouched by this fix (cleared by the next turn).
+
 [2026-12-08] Active sessions "This folder" matched nothing on club (0 of 35)
   Root cause: the overview lists with projectPath null (so in_cwd is never set) and the only path the rule read was tmux session_path, which is where a session STARTED (~ on Yossi's runner box); owner_cwd is a claim-time snapshot and only used with no live cwd.
   Fix: tmux list format gets a 7th field #{pane_current_path} -> TmuxSessionInfo.pane_cwd; session-meta's cwd (Claude hook payload) is now read -> claude_cwd. The rule moved to app/src/sessionScope.ts (inFolderScope): owned/in_cwd/child-screen name, or ANY exact path (pane_cwd, claude_cwd, session_path) under the folder, or owner_cwd with no live cwd. Never a name alone. Grouping uses the same order (sessionFolder).
