@@ -337,7 +337,10 @@ CHILD screens, so `owned` misses them), or, with no live `cwd` (zellij), when `o
 is under the folder (`isWithin`, `pathKey` from `diffModel.ts`). Pure client-side filter:
 the list call is unchanged. Each load opens on "This folder" only if a row matches, else on
 the whole server. A machine header gets no `scopePath`, no toggle and the old view.
-`visibleRows` feeds the groups, Select all and the Summarize count.
+`visibleRows` feeds the groups, Select all and the Summarize count. A **filter box**
+(2026-12-08, every machine, not just folder scope) narrows `visibleRows` further by
+raw name, display name, `cwd` or `owner_cwd` (substring, case-insensitive); it survives a
+close, clears on a machine change, and Esc clears it before Esc closes the dialog.
 
 **One verdict per row (BRIEF).** `overviewVerdict(s.pane_ids, paneRows)` in `queueModel.ts`
 decides. A row with a current pane shows `queueStatus` + `whatsHappening` on open, free, with

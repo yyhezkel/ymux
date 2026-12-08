@@ -116,6 +116,10 @@ Phase 49-B worktree block (`workspace_create_worktree`, local cwd only) renders 
   `file_home_remote` / `file_list_remote`. The props are a discriminated union, so an
   inline picker without `onPathChange` is a type error. The modal picker writes recents
   itself in `choose`; the inline consumer (`PaneView.chooseDir`) owns them.
+  **Filter box (2026-12-08)** in both variants, above the list: case-insensitive
+  substring on the folder name (`shown` memo over `dirs`), cleared by every `navigate`,
+  Enter with exactly one match steps into it, Esc clears a typed filter. The modal
+  variant focuses it on open. "No folder matches" is its own empty line.
 - **`NotesModal.tsx` (273)** — notes CRUD against `notes.rs`.
 
 ## `SettingsModal.tsx` (1,971)

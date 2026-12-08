@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { backend } from "./backend";
 import { t } from "./i18n";
 import { IconClock, IconClose, IconFolder, IconWarning } from "./icons";
@@ -24,6 +24,10 @@ import { IconClock, IconClose, IconFolder, IconWarning } from "./icons";
 // belongs to PaneView; the current path is reported through
 // `onPathChange` so that footer can enable "Use this". The union makes an
 // inline picker without `onPathChange` a type error.
+//
+// 2026-12-08 (Yossi: finding a project folder meant scrolling): a filter box
+// above the list, case-insensitive substring on the folder name. It clears
+// on every navigation; Enter with exactly one match steps into it.
 
 type Props = {
   workspaceId: string;
@@ -92,10 +96,16 @@ export function DirPicker(p: Props) {
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
   const [recents, setRecents] = createSignal<string[]>([]);
+  const [filter, setFilter] = createSignal("");
+  const shown = createMemo(() => {
+    const q = filter().trim().toLowerCase();
+    return q ? dirs().filter((d) => d.toLowerCase().includes(q)) : dirs();
+  });
 
   const navigate = async (to: string) => {
     setPath(to);
     if (p.inline) p.onPathChange(to);
+    setFilter("");
     setDirs([]);
     setLoading(true);
     setError(null);
@@ -167,6 +177,33 @@ export function DirPicker(p: Props) {
     </Show>
   );
 
+  const filterBox = (
+    <input
+      class={`nc-input nc-search${p.inline ? "" : " dir-picker-filter"}`}
+      type="search"
+      placeholder={t("connect.newConn.search")}
+      aria-label={t("connect.dirPicker.filterLabel")}
+      title={t("connect.dirPicker.filterLabel")}
+      spellcheck={false}
+      value={filter()}
+      ref={(el) => {
+        if (!p.inline) queueMicrotask(() => el.focus());
+      }}
+      onInput={(e) => setFilter(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const only = shown();
+          if (filter().trim() && only.length === 1) void navigate(joinDir(path(), only[0]));
+        } else if (e.key === "Escape" && filter()) {
+          e.preventDefault();
+          e.stopPropagation();
+          setFilter("");
+        }
+      }}
+    />
+  );
+
   const list = (
     <ul class={cls.list}>
       <Show when={path() !== "/"}>
@@ -174,7 +211,7 @@ export function DirPicker(p: Props) {
           <IconFolder size={14} /> ..
         </li>
       </Show>
-      <For each={dirs()}>
+      <For each={shown()}>
         {(name) => (
           <li class={cls.row} onClick={() => void navigate(joinDir(path(), name))}>
             <IconFolder size={14} /> {name}
@@ -183,6 +220,9 @@ export function DirPicker(p: Props) {
       </For>
       <Show when={!loading() && dirs().length === 0 && !error()}>
         <li class={cls.empty}>{t("connect.dirPicker.empty")}</li>
+      </Show>
+      <Show when={dirs().length > 0 && shown().length === 0}>
+        <li class={cls.empty}>{t("connect.dirPicker.noMatch")}</li>
       </Show>
     </ul>
   );
@@ -193,6 +233,7 @@ export function DirPicker(p: Props) {
         <div class="nc-browse-path" title={path()}>{path()}</div>
         {recentBlock}
         {errorRow}
+        {filterBox}
         {list}
       </div>
     );
@@ -214,6 +255,7 @@ export function DirPicker(p: Props) {
         </div>
         <div class="dir-picker-path" title={path()}>{path()}</div>
         {recentBlock}
+        {filterBox}
         <div class="claude-picker-body">
           <Show when={loading()}>
             <p class="status-line">{t("connect.dirPicker.loading")}</p>
