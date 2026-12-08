@@ -921,6 +921,11 @@ pub(crate) struct BriefOptions {
     /// answer. ON by default. A separate switch from `inject_context`
     /// because it changes what the agent writes in its answers.
     pub inject_protocol: bool,
+    /// The language the agent writes brief VALUES in: `auto` (default —
+    /// no instruction, the conversation's language), `he` or `en`. Added
+    /// as one rule after the protocol block (`context_store::lang_rule`);
+    /// keys and status words stay ASCII.
+    pub values_lang: String,
 }
 
 impl Default for BriefOptions {
@@ -932,6 +937,7 @@ impl Default for BriefOptions {
             idle_minutes: 15,
             inject_context: true,
             inject_protocol: true,
+            values_lang: "auto".into(),
         }
     }
 }

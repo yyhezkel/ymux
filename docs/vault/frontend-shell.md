@@ -566,26 +566,38 @@ null with no active workspace) and that pane's row from `allPaneAgentRows()`.
 The rail fetches `session_context_list` for the active workspace on workspace
 change and on `context:changed` for that workspace (a sequence number drops a
 stale response after a switch), then `sessionsForPane` picks the pane's
-sessions newest-first client-side — so a focus change costs no IPC. Body:
-ONE `SessionCard` — modeled on
-tzafrir/human-in-the-loop's task card (Phase 105 follow-up, Yossi-approved
-layout): 🎯 `cardGoal` (sticky brief `goal`, else the first prompt's first line
-clipped to 80) + *Done when* (`done_when`, omitted when absent); *Now* =
-`lastTurn().task` with the pane's `AgentLight` (or the turn's status icon) and
-the age of that turn; ➜ *Next*; ❓ *Waiting on you* (`waitingText`: ask · rec,
-only while the latest turn asked and the session is open); the last
-`LOG_PREVIEW` = 3 ✔ lines (`doneEntries`: deltas incl. degraded, dimmed, plus
-✅ closed) with clock time; then "▸ N more" (full ✔ list) · "▸ original
-prompt" (raw first prompt). Every one-liner goes through `oneLine` (~70
-chars + ellipsis, full text in `title`). Then "earlier sessions in this pane
-(N)" behind a toggle that resets on a pane change. Empty states are one-line hints
+sessions newest-first client-side — so a focus change costs no IPC. Layout
+(2026-12-08 redesign, replacing the one-line HITL card Yossi called "not
+readable, not usable"): the scrolling `.context-rail-body` holds
+**`PromptBlock`** ("What you sent": `sentPrompt(current, row.brief.last_prompt,
+row.brief.prompt_ms)` — the persisted `last_prompt`, else the Queue's clipped
+copy, else the first prompt; wrapped, CSS-clamped to 5 lines with "Show all"
+when `isLongText`; "▸ original prompt" when the first prompt differs), then
+**`ProgressLog`** (`olderEntries`: the ✔/✅ history minus the newest turn's
+delta, collapsed by default, wrapped, clock time), then the "earlier sessions in
+this pane (N)" toggle (resets on a pane change; each earlier session renders its
+`PromptBlock` + an inline `BriefCard`). Below the body, OUTSIDE the scroll,
+`.context-rail-foot` anchors **`BriefCard`** for the current session: head =
+`AgentLight` (or the turn's status icon) + `briefBadge` pill
+(`context.status.<status|closed>`) + a "no brief" tag on a degraded turn + age;
+the task as a bold wrapped line; when `needsYou` (waiting-for-you / stuck / an
+ask, session open) an amber-bordered block with the ask and the rec; then
+`Field`s for next, what changed (delta) and the sticky goal / done when (goal
+only from the brief — no first-prompt fallback any more). Every value is its own
+bidi paragraph (`dir="auto"`, `unicode-bidi: plaintext`, `pre-wrap`,
+`overflow-wrap: anywhere`) under a label on its own line — no inline
+label:value rows, no `oneLine` clipping (removed with `cardGoal` / `waitingText`
+/ `doneCount`). Empty states are one-line hints
 (`context.noPane` / `context.noSession`); an agent pane with no session record
-still shows its live row. Per-session expand state is keyed by session id so a
-refetch doesn't collapse what the user opened. Collapsed = a plain 36 px
+still shows its live row (plus the Queue's prompt in `PromptBlock`). Expand state
+is one `Set` keyed `<session id>:prompt|orig|log`, so a refetch doesn't collapse
+what the user opened. Collapsed = a plain 36 px
 strip. The resizer is the inline-start edge; the drag delta flips sign under
 RTL. `contextModel.ts` is pure (wire types mirrored by hand from
-`context_store.rs`, `oneLine` / `cardGoal` / `lastTurn` / `waitingText` /
-`doneEntries` / `doneCount`, icons, `sessionsForPane`, width clamp)
+`context_store.rs`, `last_prompt?` optional because old records and the Go
+daemon's store lack it; `lastTurn` / `doneEntries` / `olderEntries` /
+`sentPrompt` / `isLongText` / `briefBadge` / `needsYou`, icons,
+`sessionsForPane`, width clamp)
 and tested by `contextModel.test.ts`.
 
 ## Panel chrome — "one body, three surfaces"

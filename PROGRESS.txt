@@ -8129,3 +8129,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 
 [2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
 - Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
+
+[2026-12-08] Context Rail redesign + brief language setting
+  Task: Yossi on main 7e78292e called the rail "not readable, not usable" (one-line, clipped, mixed RTL/LTR rows). Redesigned: "What you sent" on top (latest prompt, wrapped, Show all, original prompt one toggle away), collapsible progress log, brief card ANCHORED at the bottom (status badge, prominent waiting-for-you ask + rec, next, what changed, sticky goal / done when). Labels above values, every value its own bidi paragraph. New setting Settings > General > Briefing > Brief language (settings.brief.values_lang auto|he|en): context.inject adds one line after the protocol block telling the agent the VALUE language, keys/status stay ASCII.
+  Backend: SessionContext gains last_prompt / last_prompt_ms (every prompt is now a write). Transport unchanged: the printed [ymux-brief] block stays; CLI-call vs LLM-summary logged as Open in DECISIONS 2026-12-08.
+  Files: app/src/ContextRail.tsx, contextModel.ts(+test), App.css, SettingsModal.tsx, settings.ts, bindings/BriefOptions.ts (hand-edited ts-rs shape), i18n/{en,he,ar,ru}.json, src-tauri/src/context_store.rs, settings.rs; docs CONTEXT.md, BRIEF.md, DECISIONS.md, vault backend-rpc/backend-wizards/frontend-shell/frontend-flows/frontend-lib.
+  Result: compiles-untested until CI + a live run. Note: one local `node --test src/contextModel.test.ts` ran by mistake (Rule #17); it failed on an escaping bug that was then fixed. CI is the real check.

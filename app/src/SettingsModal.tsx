@@ -22,6 +22,7 @@ import {
   loadSettings,
   DEFAULT_SHORTCUTS,
   DEFAULT_BRIEF_SETTINGS,
+  BRIEF_VALUES_LANGS,
   DEFAULT_CLAUDE_SETTINGS,
   DEFAULT_CLAUDE_USAGE_SETTINGS,
   DEFAULT_HOOK_NOTIFICATIONS,
@@ -887,6 +888,30 @@ export function SettingsModal(p: Props) {
                     <span>{t("settings.brief.injectProtocol.label")}</span>
                   </label>
                   <p class="settings-hint">{t("settings.brief.injectProtocol.hint")}</p>
+                  {/* The language of the brief VALUES, taught at the source:
+                      one rule after the protocol block. Only meaningful while
+                      the protocol is injected. */}
+                  <label>
+                    <span>{t("settings.brief.valuesLang.label")}</span>
+                    <select
+                      value={p.settings.brief?.values_lang ?? "auto"}
+                      disabled={p.settings.brief?.inject_protocol === false}
+                      onChange={(e) => {
+                        const v = e.currentTarget.value;
+                        const lang = BRIEF_VALUES_LANGS.find((l) => l === v) ?? "auto";
+                        update("brief", {
+                          ...DEFAULT_BRIEF_SETTINGS,
+                          ...p.settings.brief,
+                          values_lang: lang,
+                        });
+                      }}
+                    >
+                      <For each={BRIEF_VALUES_LANGS}>
+                        {(l) => <option value={l}>{t(`settings.brief.valuesLang.${l}`)}</option>}
+                      </For>
+                    </select>
+                  </label>
+                  <p class="settings-hint">{t("settings.brief.valuesLang.hint")}</p>
                 </section>
                 {/* Hibernation of idle agents. Only the daemon reads this
                     field, so only the browser (whose settings live on the
