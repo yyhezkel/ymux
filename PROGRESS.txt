@@ -8160,3 +8160,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Backend: SessionContext gains last_prompt / last_prompt_ms (every prompt is now a write). Transport unchanged: the printed [ymux-brief] block stays; CLI-call vs LLM-summary logged as Open in DECISIONS 2026-12-08.
   Files: app/src/ContextRail.tsx, contextModel.ts(+test), App.css, SettingsModal.tsx, settings.ts, bindings/BriefOptions.ts (hand-edited ts-rs shape), i18n/{en,he,ar,ru}.json, src-tauri/src/context_store.rs, settings.rs; docs CONTEXT.md, BRIEF.md, DECISIONS.md, vault backend-rpc/backend-wizards/frontend-shell/frontend-flows/frontend-lib.
   Result: compiles-untested until CI + a live run. Note: one local `node --test src/contextModel.test.ts` ran by mistake (Rule #17); it failed on an escaping bug that was then fixed. CI is the real check.
+
+[2026-12-07] RTL: table/box blocks with Hebrew stay LTR in auto_per_line
+  Why: under rtl, Claude box tables mirrored their borders and the column bars drifted per row (screenshot 2026-12-06). Option 1 chosen by Yossi.
+  Files: app/src/textDirection.ts, textDirection.test.ts, docs/DECISIONS.md, docs/RTL-TEST.md, docs/vault/frontend-lib.md
+  Result: compiles-untested until CI + live table check.

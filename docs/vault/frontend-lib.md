@@ -365,7 +365,11 @@ The same Phase 94 closed the matching hole in `auto_per_line`: step 4 of
 `detectRowDirections` used to let a block with **zero** RTL text inherit the
 direction of the row above it, so Claude's bordered diff under a Hebrew prompt
 became an RTL block and mirrored the same way. A pure-ASCII block is now LTR no
-matter what surrounds it.
+matter what surrounds it. Since 2026-12-07 a table/box block (border rows plus the barred content
+rows around them) is LTR **even with Hebrew in it**: an rtl row is a bidi paragraph,
+not a grid, so border rows mirrored and the column bars drifted per row. The browser
+still reverses each Hebrew run inside its cell. Fences keep the old rule (any Hebrew →
+the block's vote). `force_rtl` has no blocks and is unchanged (`docs/DECISIONS.md`).
 
 Two traps around `force_rtl`, both of which produce reversed letters if missed:
 
