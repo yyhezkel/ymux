@@ -26,6 +26,7 @@ covers:
   - app/src/platform.ts
   - app/src/download.ts
   - app/src/fontProbe.ts
+  - app/src/fontFamily.ts
   - app/src/i18n/index.ts
   - app/src/backend/types.ts
   - app/src/backend/tauri.ts
@@ -211,7 +212,7 @@ request → code → approve on the desktop → redeem; `no-shell` = signed in w
   the browser's own download (`download.ts` calls `web_download`; there is no Save
   dialog or local path). Rename / mkdir / copy / zip have no daemon op yet and reject.
 - **The terminal font** (`web/fonts.ts`) — the font stacks (`quoteFamily` in
-  `settings.ts`, the default in `terminalInstance.ts`) name Windows fonts, and the generic
+  `fontFamily.ts`, the default in `terminalInstance.ts`) name Windows fonts, and the generic
   `monospace` is not reliably monospaced off Windows: on a box without mono fonts it is a
   proportional face, xterm's DOM renderer pads every glyph with `letter-spacing`, and the
   terminal reads "C l a u d e" (seen live in a headless Chrome, 2026-10-07); Hebrew came
@@ -592,6 +593,21 @@ past installs), `fontInstall`, and `fontUninstall`.
   backend that actually works on Windows.
 - **`download.ts` (55)**, **`fontProbe.ts` (121)** — OSC 8 / file-link downloads, and
   probing whether a font family is actually installed.
+- **`fontFamily.ts` (~60, pure, zero imports)** — `quoteFamily(setting)` → a CSS
+  font-family list with the mono or UI fallback, and `cssFamilyName` (generic keywords
+  bare, every other name a quoted, escaped CSS string). Moved out of `settings.ts` on
+  2026-12-08 so it could be tested, after it broke Yossi's tables: the setting is ONE
+  family name, and Windows names hold commas and digits (`Courier 10,12,15 (120)`, a
+  bitmap face). Left unquoted, `Courier 10` made the whole list invalid CSS, and an invalid
+  font-family splits xterm's DOM renderer: the rows' stylesheet rule drops it (rows inherit
+  the proportional UI font) while the WidthCache's `style.fontFamily =` ignores it and keeps
+  measuring in the previous font (remeasureFont's Consolas unsticker). Measured in one font,
+  painted in another, the letter-spacing compensation is wrong, spaces come out narrow and
+  every table bar lands at its own x. Only a value that starts with a quote is taken as a
+  hand-written list. `fontFamily.test.ts` checks every shape against a small CSS
+  font-family validator. `terminalInstance.validFontFamily` is the second guard:
+  `setTerminalFont` runs the value through `CSS.supports("font-family", …)` and falls back
+  to `DEFAULT_FONT_FAMILY` (with a `TERM` warn naming the family) when the parser rejects it.
 - **`clipboardText.ts` (32)** — `copyText`. `navigator.clipboard.writeText` is the path
   that works: Tauri 2 exposes the browser API and WebView2 grants clipboard **write** (it
   denies **read**, which is why reading goes through the Rust `readClipboardText`

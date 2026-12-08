@@ -168,6 +168,13 @@ activity, attached ✅). Expected:
 | ✅ rows | ✅ takes two cells, closing `│` in line with the border | bars one column left |
 | Past the last column | nothing | a stray yellow `▌` / `]` per row |
 
+**Bars still drift on a font whose name has commas (fixed 2026-12-08).** If the table text
+looks proportional (narrow spaces, `─` separator lines running past the table), the
+terminal font setting was invalid CSS. That was `Courier 10,12,15 (120)` before
+`fontFamily.ts`. In DevTools, the computed `font-family` of an `.xterm-rows > div` must
+equal `.xterm-width-cache-measure-container`'s inline `font-family`. If they differ,
+xterm is measuring in one font and painting in another.
+
 DevTools: the Hebrew cells are `<bdi data-ymux-cell>` inside a row with
 `data-ymux-grid`; the `rtl-dirs` log line counts them as `grid=N`. Scroll the table and
 move the cursor over it — the isolates must come back after xterm re-renders a row.

@@ -368,8 +368,30 @@ export function setTerminalTheme(theme: ITheme): void {
   }
 }
 
+/** The stack a pane gets when no (valid) family is configured. */
+const DEFAULT_FONT_FAMILY =
+  '"Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", "YMUX Mono", monospace';
+
+/**
+ * 2026-12-08: never hand xterm a font-family the CSS parser rejects. An
+ * invalid value splits the DOM renderer in two: its stylesheet rule for the
+ * rows drops the declaration (rows inherit the UI font), while its
+ * WidthCache's `style.fontFamily = …` ignores the value and keeps measuring
+ * in the previous font (remeasureFont's Consolas). Glyphs measured in one
+ * font and painted in another lose the letter-spacing compensation, and
+ * table bars drift row by row. `quoteFamily` (fontFamily.ts) builds a valid
+ * list; this is the guard for anything that still is not.
+ */
+function validFontFamily(family: string): string {
+  if (typeof CSS === "undefined" || typeof CSS.supports !== "function") return family;
+  if (CSS.supports("font-family", family)) return family;
+  termLog.warn(`font-family rejected by CSS, using the default stack: ${JSON.stringify(family.slice(0, 80))}`);
+  return DEFAULT_FONT_FAMILY;
+}
+
 export function setTerminalFont(family: string, sizePt: number): void {
   const px = Math.max(8, Math.round(sizePt * PT_TO_PX));
+  family = validFontFamily(family);
   g_fontFamily = family;
   g_fontSizePx = px;
   for (const ti of g_terminals) {
@@ -917,9 +939,7 @@ export class TerminalInstance {
     this.container.className = "terminal-container";
 
     this.term = new Terminal({
-      fontFamily:
-        g_fontFamily ??
-        '"Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", "YMUX Mono", monospace',
+      fontFamily: g_fontFamily ?? DEFAULT_FONT_FAMILY,
       fontSize: g_fontSizePx ?? 14,
       lineHeight: 1.15,
       cursorBlink: true,

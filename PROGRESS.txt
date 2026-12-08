@@ -8186,3 +8186,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Why: after #127 Yossi's 7-column tmux table still had drifting bars, reversed multi-word cells, shifted ✅ rows and a stray mark past the last column. Root causes: inline-block spans (atomic to bidi) + V6 width table counting ✅ as 1.
   Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
   Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.
+
+[2026-12-08] Terminal font: quote family names with commas (table bars drifted after #135)
+  Root cause: settings font "Courier 10,12,15 (120)" was left unquoted by quoteFamily -> invalid CSS font-family. xterm's row rule dropped it (rows in Segoe UI) while WidthCache kept measuring in remeasureFont's Consolas unsticker -> no letter-spacing compensation, bars at a different x per row. Not an RTL bug; #135's cells were fine.
+  Files: app/src/fontFamily.ts(+test, new: quoteFamily/cssFamilyName moved from settings.ts), app/src/settings.ts, app/src/terminalInstance.ts (validFontFamily guard via CSS.supports, DEFAULT_FONT_FAMILY), docs/vault/frontend-lib.md, docs/RTL-TEST.md
+  Result: reproduced and verified in a scratch page with real xterm 6 (broken: bars drift, border 122 cells; fixed: bars 6/24/39/72/80/95 on every row). App compiles-untested until CI + live check.
