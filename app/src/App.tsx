@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, ErrorBoundary, onCleanup, onMount, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, ErrorBoundary, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { notifIdsSeenByPane } from "./notifSeen";
 import type { RtlProfileKind, WorkspaceCardInfo } from "./types";
 import { ancestorsOf, rootIdOf as rootIdOfTree, screenOrSelf } from "./wsTree";
 import { effectiveAgentsForWorkspace } from "./codingAgents";
@@ -1172,12 +1173,45 @@ function App() {
   // clicking a pane must not drift apart.
   const focusPane = (paneId: string) => {
     setActivePaneId(paneId);
-    // cmux-A A1: focusing a pane clears its pulse.
-    clearPaneNotified(paneId);
+    // cmux-A A1: focusing a pane clears its pulse — and, since 2026-12-08,
+    // reads its notifications. Called here too because a click on the pane
+    // that is already active does not change activePaneId, so the effect
+    // below does not run.
+    markPaneSeen(paneId);
     const wsId = activeWs()?.id;
     if (wsId) lastPaneByWs.set(wsId, paneId);
     terms.get(paneId)?.focus();
   };
+
+  // 2026-12-08: showing a pane is seeing it, whatever path made it active
+  // (sidebar, tab strip, jump, a new split). Before, only focusPane cleared
+  // the pane's "notified" mark — entering a session from the sidebar left
+  // the card's "1" stuck — and nothing ever marked its notifications read,
+  // so the Activity badge kept counting them. Clears both.
+  const markPaneSeen = (paneId: string) => {
+    clearPaneNotified(paneId);
+    const ids = notifIdsSeenByPane(notifications(), notifRead(), paneId, activeWs()?.id ?? null);
+    if (ids.length === 0) return;
+    setNotifRead((prev) => {
+      const n = new Set(prev);
+      for (const id of ids) n.add(id);
+      persistNotifRead(n);
+      return n;
+    });
+  };
+  // A notification on the pane you are looking at: the 2 s flash, then it
+  // counts as read too — but only if the window has focus and the pane is
+  // still the active one; otherwise the mark stays until you come back.
+  const seenIfStillShown = (pid: string) => {
+    if (activePaneId() !== pid) return;
+    if (document.hasFocus()) markPaneSeen(pid);
+    else clearPaneNotified(pid); // the pulse goes, as before; unread stays
+  };
+  createEffect(
+    on(activePaneId, (pid) => {
+      if (pid) untrack(() => markPaneSeen(pid));
+    }),
+  );
 
   // Active terminal pane → backend, so ticket pane-cwd picks its tmux session.
   // Non-terminal focus (diff/files/browser) sends nothing: last terminal stays.
@@ -4408,7 +4442,7 @@ function App() {
           if (pid) {
             addPaneNotified(pid);
             // Focused pane: brief one-shot flash, then auto-clear (mirrors OSC).
-            if (activePaneId() === pid) setTimeout(() => clearPaneNotified(pid), 2000);
+            if (activePaneId() === pid) setTimeout(() => seenIfStillShown(pid), 2000);
           }
         }
       })
@@ -4463,7 +4497,7 @@ function App() {
           if (pid) {
             addPaneNotified(pid);
             if (activePaneId() === pid) {
-              setTimeout(() => clearPaneNotified(pid), 2000);
+              setTimeout(() => seenIfStillShown(pid), 2000);
             }
           }
         },
