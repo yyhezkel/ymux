@@ -147,16 +147,8 @@ export function SessionsOverviewWindow(p: Props) {
     // only signal left. A live cwd outside the folder wins over it.
     return s.cwd == null && !!s.owner_cwd && isWithin(s.owner_cwd, root);
   };
-  // Type-to-filter (2026-12-08): name, display name or folder, substring,
-  // case-insensitive. Kept across a close like the rest of the view.
-  const [filter, setFilter] = createSignal("");
-  const matchesFilter = (s: TmuxSessionInfo): boolean => {
-    const q = filter().trim().toLowerCase();
-    if (!q) return true;
-    return [s.name, displayName(s), s.cwd ?? "", s.owner_cwd ?? ""].some((v) => v.toLowerCase().includes(q));
-  };
   const visibleRows = createMemo(() =>
-    (p.scopePath && scope() === "folder" ? rows().filter(inFolder) : rows()).filter(matchesFilter),
+    p.scopePath && scope() === "folder" ? rows().filter(inFolder) : rows(),
   );
   const verdicts = createMemo(() => {
     const out = new Map<string, OverviewVerdict>();
@@ -314,7 +306,6 @@ export function SessionsOverviewWindow(p: Props) {
         setRows([]);
         setListError(null);
         setSelected(new Set<string>());
-        setFilter("");
         setSummaries(host ? loadHostSummaries(host) : {});
       },
     ),
@@ -338,15 +329,13 @@ export function SessionsOverviewWindow(p: Props) {
     ),
   );
 
-  // Esc closes — unless an inline rename is open (cancels it) or a filter is
-  // typed (clears it).
+  // Esc closes — unless an inline rename is open, where Esc cancels that.
   createEffect(() => {
     if (!p.open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       if (renaming()) setRenaming(null);
-      else if (filter()) setFilter(""); // a filter clears before the dialog closes
       else p.onClose();
     };
     window.addEventListener("keydown", onKey, true);
@@ -510,19 +499,8 @@ export function SessionsOverviewWindow(p: Props) {
             <Show when={!listError() && !loading() && rows().length === 0}>
               <p class="sessions-empty">{t("sessions.empty")}</p>
             </Show>
-            <Show when={rows().length > 0}>
+            <Show when={p.scopePath && rows().length > 0}>
               <div class="sessions-scope">
-                <input
-                  class="nc-input nc-search sessions-filter"
-                  type="search"
-                  placeholder={t("connect.newConn.search")}
-                  aria-label={t("sessions.filterLabel")}
-                  title={t("sessions.filterLabel")}
-                  spellcheck={false}
-                  value={filter()}
-                  onInput={(e) => setFilter(e.currentTarget.value)}
-                />
-                <Show when={p.scopePath}>
                 <div class="nc-segmented nc-filter" role="tablist">
                   <button
                     role="tab"
@@ -541,7 +519,6 @@ export function SessionsOverviewWindow(p: Props) {
                     <IconTerminal size={13} /> {t("connect.tmuxPick.scope.server")}
                   </button>
                 </div>
-                </Show>
                 <span class="nc-muted">
                   {t("connect.tmuxPick.scope.count", {
                     shown: String(visibleRows().length),
@@ -551,9 +528,7 @@ export function SessionsOverviewWindow(p: Props) {
               </div>
             </Show>
             <Show when={rows().length > 0 && visibleRows().length === 0}>
-              <p class="sessions-empty">
-                {filter().trim() ? t("sessions.noMatch") : t("connect.tmuxPick.scope.empty")}
-              </p>
+              <p class="sessions-empty">{t("connect.tmuxPick.scope.empty")}</p>
             </Show>
             <Show when={visibleRows().length > 0}>
               <table class="ins-an-table sessions-table">

@@ -8136,8 +8136,5 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Files: app/src/SessionsOverviewWindow.tsx, app/src/sessionsOverviewStore.ts (+ .test.ts), app/src/App.tsx, app/src/i18n/*.json, docs/vault/frontend-panes.md, docs/vault/frontend-shell.md, docs/vault/.vault-lock.json.
   Result: compiles-untested until CI; not run live.
 
-[2026-12-08] Folder filter boxes (DirPicker + Active sessions)
-  Task: Yossi, same testing pass: finding a project folder meant scrolling the list; asked for a search box.
-  Change: DirPicker (the remote folder browser used for "Pin project folder" and the wizard's browse view) gets a filter box: substring on folder name, clears on navigation, Enter with one match steps in, Esc clears. The Active sessions dialog gets a filter box too (name / display name / folder), kept across a close. i18n en/he/ar/ru.
-  Files: app/src/DirPicker.tsx, app/src/SessionsOverviewWindow.tsx, app/src/App.css, app/src/i18n/*.json, docs/vault/frontend-flows.md, docs/vault/frontend-panes.md, docs/vault/.vault-lock.json.
-  Result: compiles-untested until CI; not run live.
+[2026-12-08] Reverted the folder filter boxes (f1a1ad08)
+  The "search a project folder" feedback meant the workspaces sidebar, not DirPicker or the Active sessions dialog; a separate session handles it. PR #129 is back to the Active sessions persistence + header button only.
