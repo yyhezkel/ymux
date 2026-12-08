@@ -225,14 +225,19 @@ pane ─ root session (the interactive one)
    and returns `passive`. It does not record the session, does not fold the light, does not
    build a brief, and does not add a feed card. `session-start` skips `context.inject` for
    these roles.
-3. **Desktop backstop**, for old CLIs and for a `claude -p` typed into the pane's own shell:
-   a per-pane **owner-session latch** in place of last-writer-wins at `rpc_server.rs:1520`.
-   The owner is the session of the first `user-prompt-submit` on a pane with no owner. It moves
-   only on SessionStart `clear|compact|resume`, or after the owner's own `session-end`. A
-   `stop` or `user-prompt-submit` from a different `session_id` is treated as a child.
+3. ~~**Desktop backstop:** a per-pane owner-session latch~~ — **dropped in phase 1.** The latch
+   cannot tell a child's `user-prompt-submit` that arrives during the parent's turn from a new
+   session's first prompt after a crash. In both cases `turn_started_at` is still set, because a
+   crash never clears it (Y-2557), so the latch would leave a pane stuck after a crash. Old
+   CLIs re-converge on the next connect anyway (bootstrap). A `claude -p` typed into another
+   window of the same tmux session has no Claude ancestor, so it still counts as `main`; that
+   gap remains.
 
-This is a CLI change, a desktop change, and a latch with three transitions, so it is not a
-"trivial fix". No code PR came with this doc; it is Phase 1 below.
+**Shipped as phase 1 (PR #141), CLI only.** `cli/src/agent_role.rs` classifies the sender
+(roles `main`, `teammate`, `child`; `subagent` is not needed yet, because no registered
+lifecycle hook carries `agent_id`). The CLI then **silent-acks** non-main lifecycle hooks right
+after the env gate, instead of forwarding a `role`. The effect is the same as step 2, with no
+wire or desktop change. Phase 3 will forward the role when the agent tree needs it.
 
 ### (d) Windows and zellij
 
@@ -240,7 +245,8 @@ This is a CLI change, a desktop change, and a latch with three transitions, so i
   Claude Code has no zellij backend, so it never splits a zellij pane. No adoption work is
   needed. The pin in (a) is harmless there.
 - § 3.1 does apply on Windows: a `claude -p` inside a zellij pane inherits `YMUX_PANE_ID` /
-  `YMUX_PIPE_PATH`. (c) needs the Windows ancestor walk; until it lands, the latch covers it.
+  `YMUX_PIPE_PATH`. Phase 1 does not walk the process tree on Windows (that needs a new dependency), so this gap
+  remains there.
 - A forced `teammateMode: tmux` on Windows fails outright (no pane backend, and `tmux` does
   not fall back). That is one more reason the pin is `in-process`, not `auto`.
 
@@ -248,7 +254,7 @@ This is a CLI change, a desktop change, and a latch with three transitions, so i
 
 | Phase | What | Where | Size |
 |---|---|---|---|
-| **1** | (c): CLI `role` (Linux/macOS/Windows ancestry + argv) with tests; the owner-session latch in `feed.push` with tests; skip `context.inject` for non-main roles. Closes the P1. | `cli/src/main.rs`, `rpc_server.rs`, `lib.rs`; vault `cli.md`, `backend-rpc.md` | 1–2 days |
+| **1** ✅ PR #141 | (c): CLI `role` (Linux `/proc`, other unix `ps`; Windows not walked) with tests; non-main lifecycle hooks silent-acked (no brief, light, session or `context.inject`). Latch dropped, see (c) 3. Closes Y-2693. | `cli/src/agent_role.rs`, `cli/src/main.rs`; vault `cli.md` | done |
 | **2** | (a): `setup-hooks` merges `teammateMode: "in-process"` when it is absent, dry-run aware, with a test. | `cli/src/hooks.rs`; `cli.md` | ½ day |
 | **3** | (b) data: register SubagentStart/Stop and TeammateIdle (spec 1.9.0, CLI branches); `AppState.agent_trees`, `pane:agent-tree` event; Gate card agent chip. | hooks spec, CLI, `rpc_server.rs`; `backend-rpc.md`, `cli.md`, `BRIEF.md` | 2 days |
 | **4** | (b) UI: children under the pane row in Activity → Sessions, sidebar count, open a subagent transcript. Coordinate with the Active-sessions folder-scope work. | `ActivityPanel.tsx`, sessions overview; `frontend-panes.md` | 2 days |
