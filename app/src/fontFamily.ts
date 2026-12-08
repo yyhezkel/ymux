@@ -36,7 +36,7 @@ export const UI_FALLBACK =
 export function cssFamilyName(name: string): string {
   const n = name.trim();
   if (GENERIC.test(n)) return n;
-  return `"${n.replace(/["\]/g, "\$&")}"`;
+  return `"${n.replace(/["\\]/g, "\\$&")}"`;
 }
 
 /**

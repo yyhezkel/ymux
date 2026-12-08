@@ -55,7 +55,7 @@ test("every shape a picker or a hand edit can produce yields valid CSS", () => {
     "Terminal 8x12",
     "123 Font",
     "Font\"Quote",
-    "Back\slash",
+    "Back\\slash",
     "Segoe UI",
     "system-ui",
     "monospace",
@@ -88,5 +88,5 @@ test("a value with its own quotes is a hand-written list, kept as is", () => {
 
 test("quotes and backslashes inside a name are escaped", () => {
   assert.equal(cssFamilyName('A"B'), '"A\\"B"');
-  assert.equal(cssFamilyName("A\B"), '"A\\B"');
+  assert.equal(cssFamilyName("A\\B"), '"A\\\\B"');
 });
