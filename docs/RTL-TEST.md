@@ -195,6 +195,12 @@ installed). The debug log says `terminal font mode=natural`; a monospace font
 | Text wider than its cell | cut with `…`, the bar after it does not move | — |
 | Switch back to a mono font | normal grid again, no letter-spaced leftovers | — |
 
+Picker: Settings → Font → Terminal font lists the monospace fonts on top, then a
+"Proportional — natural width" group with every installed font (Calibri, Gisha, Rod,
+Segoe UI, Tahoma…). Each row says `mono` or `natural width`, and `Hebrew` when the
+font draws Hebrew itself (Calibri, Gisha, Rod, Miriam Fixed: yes; Cascadia Mono: no).
+A saved value no list has still shows as the selected row.
+
 DevTools: the container has class `ymux-natural`; a table row has `data-ymux-pin="cells"`
 and its children are `[data-ymux-pin-slot="bar"|"cell"]` boxes, border rows
 `data-ymux-pin="border"`. `.xterm-width-cache-measure-container` measures in the

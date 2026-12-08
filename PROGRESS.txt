@@ -8235,3 +8235,11 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
           ellipsis). Verified in a scratch page with the real xterm.js + extracted code:
           bars at identical columns on every row incl. the ✅ row. Compiles untested in-app;
           CI only. Supersedes PR #142 (closed).
+
+[2026-12-08] Terminal font picker: any installed font + mono/Hebrew badges (same branch, PR #143)
+  Files: app/src/fontFamily.ts (terminalFontGroups + tests), app/src/naturalGrid.ts
+         (fontTraitsFromWidths + tests), app/src/fontProbe.ts (fontTraits),
+         app/src/SettingsModal.tsx (grouped select, terminalFontLabel), i18n x4, vault, RTL-TEST.
+  Result: terminal select = saved value (if unlisted) + monospace group + "natural width"
+          group of every installed proportional family; badges measured in the renderer.
+          Picking Calibri keeps the natural-width path. Compiles untested; CI only.

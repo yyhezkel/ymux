@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test src/naturalGrid.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isProportionalWidths, pinKind, pinSlots, rowColumns, type BufferCell } from "./naturalGrid.ts";
+import { fontTraitsFromWidths, isProportionalWidths, pinKind, pinSlots, rowColumns, type BufferCell } from "./naturalGrid.ts";
 
 /** Buffer cells for a string, one cell per code point, width 2 for the
  *  characters listed in `wide` (followed by xterm's empty width-0 cell). */
@@ -106,4 +106,24 @@ test("pinSlots: the columns tile the row with no gap", () => {
 test("pinSlots: fewer than two bars, or a short column map, is not a table row", () => {
   assert.equal(pinSlots("a │ b", [0, 1, 2, 3, 4, 5]), null);
   assert.equal(pinSlots("│ a │", [0, 1]), null);
+});
+
+test("fontTraitsFromWidths: mono vs natural", () => {
+  const heb = [300, 300, 300];
+  const base = [280, 320, 310];
+  assert.equal(fontTraitsFromWidths({ narrow: 104.5, wide: 104.5, heb, base }).mono, true);
+  assert.equal(fontTraitsFromWidths({ narrow: 43, wide: 176, heb, base }).mono, false);
+});
+
+test("fontTraitsFromWidths: Hebrew is the family's own only when no fallback shows", () => {
+  // Calibri-like: the same Hebrew width behind every generic, unlike them all.
+  assert.equal(fontTraitsFromWidths({ narrow: 43, wide: 176, heb: [300, 300, 300], base: [280, 320, 310] }).hebrew, true);
+  // Courier New: IS the monospace generic, still its own Hebrew (differs from serif).
+  assert.equal(fontTraitsFromWidths({ narrow: 1, wide: 1, heb: [280, 280, 280], base: [280, 320, 310] }).hebrew, true);
+  // No Hebrew: each generic's own face shows through.
+  assert.equal(fontTraitsFromWidths({ narrow: 1, wide: 1, heb: [280, 320, 310], base: [280, 320, 310] }).hebrew, false);
+  // Every generic falls back to one Hebrew face: indistinguishable, so no claim.
+  assert.equal(fontTraitsFromWidths({ narrow: 1, wide: 1, heb: [290, 290, 290], base: [290, 290, 290] }).hebrew, false);
+  // Nothing measured.
+  assert.equal(fontTraitsFromWidths({ narrow: 0, wide: 0, heb: [], base: [] }).hebrew, false);
 });

@@ -620,13 +620,20 @@ past installs), `fontInstall`, and `fontUninstall`.
   stripped and `auto` becomes empty. In practice Web Speech inside WebView2 records and
   then returns an empty transcript with no error (`stt result ... chars=0`); Local is the
   backend that actually works on Windows.
-- **`download.ts` (55)**, **`fontProbe.ts` (121)** — OSC 8 / file-link downloads, and
-  probing whether a font family is actually installed.
+- **`download.ts` (55)**, **`fontProbe.ts` (~160)** — OSC 8 / file-link downloads, and
+  probing whether a font family is actually installed; `fontTraits` (2026-12-08) measures
+  the terminal picker's mono / Hebrew badges (see `naturalGrid.ts`).
 - **`naturalGrid.ts` (~170, pure, zero imports)** — the arithmetic of natural-width
   mode (see "Natural-width fonts" above): `isProportionalWidths`, `rowColumns` (buffer
   cells → painted text + the grid column of each UTF-16 unit), `pinKind`, `pinSlots`
-  (bars, padded cells with their trimmed text range, the tail). `naturalGrid.test.ts`.
-- **`fontFamily.ts` (~60, pure, zero imports)** — `quoteFamily(setting)` → a CSS
+  (bars, padded cells with their trimmed text range, the tail), and
+  `fontTraitsFromWidths` — the picker badges: mono = "i"×10 and "W"×10 within 5%;
+  Hebrew = a Hebrew sample measures the same behind monospace / serif / sans-serif (no
+  fallback reached) AND unlike at least one generic alone (it is not that generic's own
+  face). `fontProbe.fontTraits` takes the widths on its canvas and caches per name.
+  `naturalGrid.test.ts`.
+- **`fontFamily.ts` (~100, pure, zero imports)** — `terminalFontGroups` (the terminal
+  picker's rows, see frontend-flows.md) and `quoteFamily(setting)` → a CSS
   font-family list with the mono or UI fallback, and `cssFamilyName` (generic keywords
   bare, every other name a quoted, escaped CSS string). Moved out of `settings.ts` on
   2026-12-08 so it could be tested, after it broke Yossi's tables: the setting is ONE

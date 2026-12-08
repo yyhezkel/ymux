@@ -180,3 +180,36 @@ export function pinSlots(text: string, col: number[]): PinSlot[] | null {
   }
   return out;
 }
+
+/** What the Settings font picker shows next to a family. */
+export interface FontTraits {
+  /** Every glyph one advance wide: the normal grid path. False = natural
+   *  width (see the top of this file). */
+  mono: boolean;
+  /** The family itself draws Hebrew (no fallback face does it for it). */
+  hebrew: boolean;
+}
+
+/**
+ * The picker's two badges from canvas widths (fontProbe.fontTraits measures
+ * them). `narrow` / `wide`: ten "i" / ten "W" in the family. `heb[k]`: a
+ * Hebrew sample in `"<family>", <generic k>`; `base[k]`: the same sample in
+ * `<generic k>` alone.
+ *
+ * Hebrew is the family's own when the sample measures the same whichever
+ * generic stands behind it (no fallback was reached) AND differs from at
+ * least one generic alone (it is not simply that generic's face — which is
+ * also what a missing family measures when every generic falls back to the
+ * same Hebrew face).
+ */
+export function fontTraitsFromWidths(w: {
+  narrow: number;
+  wide: number;
+  heb: number[];
+  base: number[];
+}): FontTraits {
+  const EPS = 0.01;
+  const same = w.heb.length > 0 && Math.max(...w.heb) - Math.min(...w.heb) <= EPS;
+  const own = w.heb.some((h, k) => Math.abs(h - (w.base[k] ?? h)) > EPS);
+  return { mono: !isProportionalWidths(w.narrow, w.wide), hebrew: same && own };
+}
