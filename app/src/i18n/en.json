@@ -1425,6 +1425,8 @@
   "connect.newConn.attachOnly.hint": "Disabled while joining a running session: typing here would land inside whatever it is running.",
   "connect.attachOnly.toast": "Joined the running session “{name}” — it kept its own state; nothing was sent to it.",
   "sessions.title": "Active sessions — {workspace}",
+  "sessions.btn.label": "Sessions",
+  "sessions.btn.tooltip": "Active sessions on this machine — summaries are kept after you close it",
   "sessions.refresh": "Refresh",
   "sessions.loading": "Listing sessions…",
   "sessions.empty": "No sessions on this machine. (Sessions created elsewhere may be hidden by Settings → Session visibility.)",

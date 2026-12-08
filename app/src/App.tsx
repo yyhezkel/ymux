@@ -50,10 +50,11 @@ import {
   IconMore,
   IconBot,
   IconRows,
+  IconTerminal,
 } from "./icons";
 import { createNarrow } from "./useNarrow";
 import { AddonsWindow } from "./AddonsWindow";
-import { SessionsOverviewWindow } from "./SessionsOverviewWindow";
+import { SessionsOverviewWindow, overviewInFlight } from "./SessionsOverviewWindow";
 import { SettingsModal } from "./SettingsModal";
 import { SshKeyOfferModal } from "./SshKeyOfferModal";
 import { CommandPalette, type Command } from "./CommandPalette";
@@ -486,7 +487,16 @@ function App() {
   // registry (see panels.ts) under the "monitor" id.
   const [addonsWin, setAddonsWin] = createSignal<{ id: string; name: string } | null>(null);
   // Phase 90: the active-sessions overview, per workspace (from right-click).
+  // The Active sessions dialog's target survives a close (2026-12-08): the
+  // window keeps its list and summaries for it, and the header button reopens
+  // it. Only `sessionsOpen` toggles.
   const [sessionsWin, setSessionsWin] = createSignal<{ id: string; name: string } | null>(null);
+  const [sessionsOpen, setSessionsOpen] = createSignal(false);
+  const openSessionsOverview = (id: string) => {
+    const ws = file().workspaces.find((w) => w.id === id);
+    setSessionsWin({ id, name: ws?.name ?? "" });
+    setSessionsOpen(true);
+  };
   // Project folders: the pin dialog and the new-worktree dialog share
   // one modal, discriminated by `kind`.
   const [projectFolderModal, setProjectFolderModal] =
@@ -2809,7 +2819,7 @@ function App() {
   };
 
   const openSessionAsWorkspace = async (wsId: string, s: TmuxSessionInfo) => {
-    setSessionsWin(null);
+    setSessionsOpen(false);
     await openSessionRow(wsId, {
       name: s.name,
       display: sessionDisplay(s),
@@ -4908,8 +4918,7 @@ function App() {
               const ws = file().workspaces.find((w) => w.id === id);
               setAddonsWin({ id, name: ws?.name ?? "" });
             } else if (action === "sessions") {
-              const ws = file().workspaces.find((w) => w.id === id);
-              setSessionsWin({ id, name: ws?.name ?? "" });
+              openSessionsOverview(id);
             } else if (action === "add_project_folder") {
               void startPinProjectFolder(id);
             } else if (action === "check_git") {
@@ -5055,6 +5064,34 @@ function App() {
                   <span class="notif-bell-badge">
                     {queueNeedsYouCount() > 99 ? "99+" : queueNeedsYouCount()}
                   </span>
+                </Show>
+              </button>
+              {/* Active sessions (2026-12-08, Yossi: "make it a button like
+                  Notifications"). Reopens the last dialog when it was on this
+                  machine — same folder scope, same summaries — else the
+                  nearest folder header of the active screen, else its
+                  machine. Badge = summaries still being generated. */}
+              <button
+                class="ws-header-btn notif-bell"
+                title={t("sessions.btn.tooltip")}
+                onClick={() => {
+                  const ws = activeWs();
+                  if (!ws) return;
+                  const root = rootIdOf(ws.id);
+                  const last = sessionsWin()?.id;
+                  const lastLive = last && file().workspaces.some((w) => w.id === last);
+                  if (lastLive && rootIdOf(last) === root) {
+                    openSessionsOverview(last);
+                    return;
+                  }
+                  const folder = headerChain().find((w) => w.is_folder || w.is_project_root);
+                  openSessionsOverview(folder?.id ?? root);
+                }}
+              >
+                <IconTerminal />
+                <span class="ws-header-btn-label">{t("sessions.btn.label")}</span>
+                <Show when={overviewInFlight() > 0}>
+                  <span class="notif-bell-badge">{overviewInFlight()}</span>
                 </Show>
               </button>
               {/* Feedback reorg: Notifications button lives at the header edge,
@@ -5647,9 +5684,13 @@ function App() {
 
       {/* Phase 90: per-workspace active-sessions overview (from right-click). */}
       <SessionsOverviewWindow
-        open={!!sessionsWin()}
+        open={sessionsOpen() && !!sessionsWin()}
         workspaceId={sessionsWin()?.id}
         workspaceName={sessionsWin()?.name}
+        hostId={(() => {
+          const id = sessionsWin()?.id;
+          return id ? rootIdOf(id) : undefined;
+        })()}
         paneRows={allPaneAgentRows()}
         scopePath={(() => {
           // A folder header gets the "This folder" view; a machine does not.
@@ -5667,7 +5708,7 @@ function App() {
             return !ws || ws.connection == null || ws.connection.type === "local";
           })()
         }
-        onClose={() => setSessionsWin(null)}
+        onClose={() => setSessionsOpen(false)}
         onOpen={(s) => {
           const id = sessionsWin()?.id;
           if (!id) return Promise.resolve();

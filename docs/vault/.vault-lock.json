@@ -197,7 +197,7 @@
     "app/src/PortsWindow.tsx": "52971e77ee3bc3bc2f49954dc12f568268982d6981143971dc5cccc5ffc976e5",
     "app/src/PrStatusCard.tsx": "1a6538adc8cc6e8cde2509a2a9e286a9defb2617e85758859c0421672c53393e",
     "app/src/QueuePanel.tsx": "a351412f49dec97f0df758066c142f173f009c7660ef9395b3c021cd4cbf47ee",
-    "app/src/SessionsOverviewWindow.tsx": "871225b8920687a662acd9872d1884f4a6dff5c4176f79c1ad926386018627f4",
+    "app/src/SessionsOverviewWindow.tsx": "5d91c157536171a6417506557baf2c3ba5956ac3f1471954b2a7c7dc203f9889",
     "app/src/TicketModal.tsx": "d9e64796c8032db5ce893f0dd2dfe96b8c387509bae58c428b9fa650a457d120",
     "app/src/TicketsPanel.tsx": "62cf05ef85f2d04e60a6ff8a044065cbaef84bc669fa5901276ee4254c8eb376",
     "app/src/TransferBar.tsx": "19997105e7db2d1f11ed0e04ed235a7f088458cf19685a66fbb80d75c7b78f13",
@@ -212,11 +212,12 @@
     "app/src/mdViewerStore.ts": "59cbf5cbc3eb038f37165d299c1052957a6262e7dbd1126b9b4639cfd6761555",
     "app/src/popoutWheelArm.ts": "8b7559b9500f4a0f27c60fd95ba5fe4c9d7fb94480f5bc97ceeb67de4ba36544",
     "app/src/prChecks.ts": "9b2ed16aa305cd71b75d795073fdb8ebe338c6198e42d908e952d13400c630d1",
+    "app/src/sessionsOverviewStore.ts": "6a21996793e5d71ef6164d5277214b9b41232ac58e1427c8458b9528372e44b5",
     "app/src/transferStore.ts": "6fbc169d324945e94a0b327a1fe9a7b54373bc8fa220a2fb89f95422caa8e58f"
   },
   "frontend-shell": {
     "app/src/AgentLight.tsx": "cd906a7ddce5e29388fe52001a27d63fe54d4e0b2329b2a1c84f4ca5b4713b8e",
-    "app/src/App.tsx": "3b943cb36cbb4b92f99555e76d6057c52f39d4e42c305afe6447d54225f087c0",
+    "app/src/App.tsx": "b82cf55d5e741cf33a4c1863f295a4bffd61c54ae6f02138e5ce0ba187cd941f",
     "app/src/BriefingCard.tsx": "74ddaa2fe32a3d7904eb3db62ecf77184ca4f4871d4d6d28168241d376f8523a",
     "app/src/CommandPalette.tsx": "3d22f297ab445d93ab62e9fbbe698ea76517b0aa90f6debcce8e35da770be767",
     "app/src/ContextRail.tsx": "557fc478d37c7f0a4d39d2e5ec581fed7140666b63817f24153f60115b7d6694",
