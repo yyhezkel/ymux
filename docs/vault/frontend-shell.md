@@ -607,13 +607,15 @@ readable, not usable"): the scrolling `.context-rail-body` holds
 row.brief.prompt_ms)` — the persisted `last_prompt`, else the Queue's clipped
 copy, else the first prompt; wrapped, CSS-clamped to 5 lines with "Show all"
 when `isLongText`; "▸ original prompt" when the first prompt differs), then,
-right under it in the same scroll, **`BriefCard`** for the current session
-(it was anchored outside the scroll in a `.context-rail-foot` until Yossi's
-live test of d9c9a9f6 showed half the rail blank between prompt and card), then
 **`ProgressLog`** (`olderEntries`: the ✔/✅ history minus the newest turn's
-delta, OPEN by default — its expand key records a hide — wrapped, clock time),
-then the "earlier sessions in this pane (N)" toggle (resets on a pane change;
-each earlier session renders its `PromptBlock` + a `BriefCard`). The card: head =
+delta, OPEN by default — its expand key records a hide — wrapped, clock time,
+filling the space above the card), then the "earlier sessions in this pane (N)"
+toggle (resets on a pane change; each earlier session renders its `PromptBlock`
++ an inline `BriefCard`). Below the body, OUTSIDE the scroll,
+`.context-rail-foot` pins **`BriefCard`** for the current session to the
+rail's bottom (max 62 % of the height, own scroll), so its place never moves.
+PR #133 had moved it up under the prompt; Yossi's live test of 86e189eb asked
+for the fixed bottom place back. The card: head =
 `AgentLight` (or the turn's status icon) + `briefBadge` pill
 (`context.status.<status|closed>`) + a "no brief" tag on a degraded turn + age;
 the task as a bold wrapped line; when `needsYou` (waiting-for-you / stuck / an

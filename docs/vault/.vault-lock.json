@@ -221,7 +221,7 @@
     "app/src/App.tsx": "bd1fbe1c7e870bb2bbc4319c9a3a66db084e175b6f6eed45f77ac8ea02275cb9",
     "app/src/BriefingCard.tsx": "74ddaa2fe32a3d7904eb3db62ecf77184ca4f4871d4d6d28168241d376f8523a",
     "app/src/CommandPalette.tsx": "3d22f297ab445d93ab62e9fbbe698ea76517b0aa90f6debcce8e35da770be767",
-    "app/src/ContextRail.tsx": "7299500f1d3ac02ce0b683f317eeb7d584c951c258433cba087b01f30da77ef9",
+    "app/src/ContextRail.tsx": "3fb2449432eb14be991fe1c8a0a102706bc51e128af10dc45ea2383e35893d7f",
     "app/src/Divider.tsx": "d8eca6fe0f2844a0d48394fa5b5b1e74d25f4a425419bf507143dcc6bbcc5569",
     "app/src/IntentEditor.tsx": "0505ea5a06305c4d059fe6bd2365e620c2aa6f5cc4124828e508b1bce04c1d14",
     "app/src/LayoutView.tsx": "8f2b35f0626c8aa27604803a61fedc2260d84728b9e8060d907066089510f3d7",
