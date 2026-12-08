@@ -48,7 +48,7 @@
     "app/src-tauri/mcp/Cargo.toml": "5837dfebec492396ba2177a733127fa3edb014effd634ec973800b5eb0ba1b41",
     "app/src-tauri/mcp/src/main.rs": "516d59fbf54a952563428476101be4681317e0c2828117ea3197ac15422a1cf8",
     "app/src-tauri/src/brief.rs": "39065fb5a2cfa6b1200fe51db1cf8a3d3f0d67824c56e07cb8f430133c747569",
-    "app/src-tauri/src/context_store.rs": "42a54be953365387ee6ee8dd34af807e2097eb785efa35d4b516024a8c46dc60",
+    "app/src-tauri/src/context_store.rs": "e1defa15aa48e0e4775c6c28f18e68176823730773db703e64edfbd790b66559",
     "app/src-tauri/src/rpc_server.rs": "376d99334f6090033b004da4ebe255387d60b9c1d1b887d73fc61c14edd9f53e"
   },
   "backend-sessions": {
@@ -62,7 +62,7 @@
     "app/src-tauri/src/connect_wizard.rs": "a4ac0e67c4128e5deeaaf9a4dc99c438761762ea91a52f9dcd2e1d5b133d14e9",
     "app/src-tauri/src/local_setup.rs": "22e7c76e455e71e2950dc4a1fa2c43fc044944eaaa3ee0f8663ada5462f502de",
     "app/src-tauri/src/local_wizard.rs": "d1ed11abe026659984bb1695d0a7cc692b3c3dde8ba0db740b04316786bae4d1",
-    "app/src-tauri/src/settings.rs": "5ff6db8fa581bd3b38e969da5d96202bdc98c3b44878a8f5956e781bde0c9675",
+    "app/src-tauri/src/settings.rs": "72130ebfe7dca7ce84a0b3256ab0e5a224d42f8abe7226a3a0d15a2841e1ea21",
     "app/src-tauri/src/updater.rs": "db53481ce22374cb499f75f1a89d4fe61dec990650ea496cf7211df43ee9390b",
     "app/src-tauri/src/updater/macos.rs": "de1d85244406fd99d9d4786a82f81b0dae94cb05f2c116c43716a7167086e45a"
   },
@@ -220,7 +220,7 @@
     "app/src/App.tsx": "d26325b5a9dbceb7bb11993674727e80b95afa16ca9187174427a56a7119abb4",
     "app/src/BriefingCard.tsx": "74ddaa2fe32a3d7904eb3db62ecf77184ca4f4871d4d6d28168241d376f8523a",
     "app/src/CommandPalette.tsx": "3d22f297ab445d93ab62e9fbbe698ea76517b0aa90f6debcce8e35da770be767",
-    "app/src/ContextRail.tsx": "e2d58bebfcc0d8b0855e06241eb8cd95fbce82e2438209d15dc7cddb78b7aa56",
+    "app/src/ContextRail.tsx": "7299500f1d3ac02ce0b683f317eeb7d584c951c258433cba087b01f30da77ef9",
     "app/src/Divider.tsx": "d8eca6fe0f2844a0d48394fa5b5b1e74d25f4a425419bf507143dcc6bbcc5569",
     "app/src/IntentEditor.tsx": "0505ea5a06305c4d059fe6bd2365e620c2aa6f5cc4124828e508b1bce04c1d14",
     "app/src/LayoutView.tsx": "8f2b35f0626c8aa27604803a61fedc2260d84728b9e8060d907066089510f3d7",

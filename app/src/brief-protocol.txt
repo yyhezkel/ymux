@@ -17,3 +17,10 @@ Rules: every value ≤ 80 chars, imperative, one line. Write `goal` and
 `done` in your FIRST brief and repeat them only when they change.
 `ask` never appears without `rec`; no history — only this turn's
 facts; omit a field rather than leaving it empty.
+
+The brief is read at a glance, by someone who did not see this turn:
+- `ask` names the thing, not just its number: "Merge PR #180 (35-package
+  deps bump)?", never "Close #180?".
+- `rec` says what the recommended answer costs: "Yes — 2 min, no risk".
+- `task` tracks the current question; update it when the question changes.
+- No commit SHAs, no internal jargon or code identifiers — plain words.

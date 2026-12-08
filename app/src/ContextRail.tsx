@@ -30,11 +30,14 @@ import {
 // redesign ("not readable, not usable" — Yossi) it reads top to bottom:
 //   1. What you sent — the latest prompt, wrapped, clamped with "show all";
 //      the session's original prompt one toggle away.
-//   2. The older progress log (collapsed) and earlier sessions of the pane.
-//   3. The brief card, ANCHORED at the bottom of the rail: task + status
-//      badge, a prominent "waiting for you" ask + rec, next, what changed,
-//      sticky goal / done when. Labels sit ABOVE values (never inline), so
-//      a Hebrew label never shares a line with an English value.
+//   2. The brief card, right under the prompt: task + status badge, a
+//      prominent "waiting for you" ask + rec, next, what changed, sticky
+//      goal / done when. Labels sit ABOVE values (never inline), so a
+//      Hebrew label never shares a line with an English value. It was
+//      anchored to the rail's bottom until 2026-12-08, which left half the
+//      rail blank between the prompt and the card (Yossi's live test).
+//   3. The older progress log, OPEN by default (it fills the space the
+//      anchor used to waste), then earlier sessions of the pane.
 // Nothing is clipped to one line; values wrap. The workspace intent lives
 // on the Briefing card only. Data: `session_context_list` for the
 // workspace, filtered to the pane, refetched on `context:changed`. All
@@ -256,11 +259,15 @@ export function ContextRail(p: Props) {
                 }
               >
                 {(s) => (
-                  <ProgressLog
-                    entries={olderEntries(s())}
-                    open={isOpen(`${s().session_id}:log`)}
-                    onToggle={() => toggle(`${s().session_id}:log`)}
-                  />
+                  <>
+                    <BriefCard s={s()} row={p.row} nowMs={p.nowMs} />
+                    {/* Open by default: the key records a HIDE. */}
+                    <ProgressLog
+                      entries={olderEntries(s())}
+                      open={!isOpen(`${s().session_id}:log-hidden`)}
+                      onToggle={() => toggle(`${s().session_id}:log-hidden`)}
+                    />
+                  </>
                 )}
               </Show>
               <Show when={earlier().length > 0}>
@@ -288,7 +295,7 @@ export function ContextRail(p: Props) {
                             />
                           )}
                         </Show>
-                        <BriefCard s={s} row={null} nowMs={p.nowMs} anchored={false} />
+                        <BriefCard s={s} row={null} nowMs={p.nowMs} />
                       </div>
                     )}
                   </For>
@@ -298,14 +305,6 @@ export function ContextRail(p: Props) {
           </Show>
         </div>
 
-        {/* The brief card, anchored to the bottom of the rail. */}
-        <Show when={p.ws && p.paneId ? current() : null}>
-          {(s) => (
-            <div class="context-rail-foot">
-              <BriefCard s={s()} row={p.row} nowMs={p.nowMs} anchored={true} />
-            </div>
-          )}
-        </Show>
       </Show>
     </aside>
   );
@@ -374,7 +373,7 @@ function PromptBlock(p: {
   );
 }
 
-/** The older delta history, collapsed by default. Values wrap. */
+/** The older delta history, open by default. Values wrap. */
 function ProgressLog(p: { entries: LogEntry[]; open: boolean; onToggle: () => void }) {
   return (
     <Show when={p.entries.length > 0}>
@@ -414,7 +413,7 @@ function Field(p: { label: string; text: string; cls?: string }) {
 }
 
 /** The latest `[ymux-brief]` as a readable card. */
-function BriefCard(p: { s: SessionContext; row: QueueRow | null; nowMs: number; anchored: boolean }) {
+function BriefCard(p: { s: SessionContext; row: QueueRow | null; nowMs: number }) {
   const turn = () => lastTurn(p.s);
   const badge = () => briefBadge(p.s);
   const closed = () => isClosed(p.s);
@@ -423,7 +422,6 @@ function BriefCard(p: { s: SessionContext; row: QueueRow | null; nowMs: number; 
     <section
       class="brief-card"
       classList={{
-        "brief-card-anchored": p.anchored,
         "brief-card-needs": attention(),
         "brief-card-closed": closed(),
       }}
