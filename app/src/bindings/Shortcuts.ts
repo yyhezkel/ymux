@@ -40,6 +40,10 @@ open_diff: string,
  */
 jump_palette: string,
 /**
+ * Focus the workspaces sidebar search box.
+ */
+focus_sidebar_search: string,
+/**
  * When true and the terminal has a selection, plain Ctrl+C copies
  * to clipboard instead of sending SIGINT. Matches Windows Terminal
  * + most modern terminal apps. Set to false to always send SIGINT.

@@ -867,6 +867,8 @@ pub(crate) struct Shortcuts {
     pub open_diff: String,
     /// Open the jump palette over live sessions, needs-you first.
     pub jump_palette: String,
+    /// Focus the workspaces sidebar search box.
+    pub focus_sidebar_search: String,
     /// When true and the terminal has a selection, plain Ctrl+C copies
     /// to clipboard instead of sending SIGINT. Matches Windows Terminal
     /// + most modern terminal apps. Set to false to always send SIGINT.
@@ -1032,6 +1034,7 @@ impl Default for Shortcuts {
             toggle_context_rail: "Ctrl+Shift+K".into(),
             open_diff: "Ctrl+Shift+G".into(),
             jump_palette: "Ctrl+Shift+O".into(),
+            focus_sidebar_search: "Ctrl+Shift+F".into(),
             copy_on_select_with_ctrl_c: true,
         }
     }

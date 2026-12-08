@@ -60,11 +60,11 @@ incident.
 **`CodingAgents`** is not part of `hooks`. `claude` defaults true via `default_true`, `grok` defaults false, and the wire key is `default` (Rust field `default_agent`, because `default` is a keyword). A missing group on an old `settings.json` means Claude on, Grok off, default Claude. Mirrored as `coding_agents?` in `app/src/settings.ts` and round-tripped by SettingsModal's AI tab, which spreads `DEFAULT_CODING_AGENTS` and then the stored group before `update()` — the same whole-document rule as Brief. The connect wizard reads this group. It does not probe which binaries are installed on the server.
 
 **`Shortcuts` is the one struct with container-level `#[serde(default)]`.** It carries
-33 accelerator fields (28 as of Phase 87 — it was 8, the rest were hardcoded in the
+34 accelerator fields (28 as of Phase 87 — it was 8, the rest were hardcoded in the
 frontend — plus BRIEF's `toggle_queue` Ctrl+Shift+Q and `show_briefing`
 Ctrl+Alt+Q, Phase 91.F's `open_diff` Ctrl+Shift+G, Phase 105's
-`toggle_context_rail` Ctrl+Shift+K, and the jump palette's `jump_palette`
-Ctrl+Shift+O; `find` is deprecated — nothing dispatches it, it stays
+`toggle_context_rail` Ctrl+Shift+K, the jump palette's `jump_palette`
+Ctrl+Shift+O, and the sidebar search's `focus_sidebar_search` Ctrl+Shift+F; `find` is deprecated — nothing dispatches it, it stays
 for old files), and per-field
 `#[serde(default = "...")]` would have meant twenty
 near-identical helper fns. The container attribute makes `impl Default for Shortcuts`
