@@ -50,8 +50,9 @@ Tauri.
 container default makes a missing key read as on) and `inject_protocol`
 (default **true**, same missing-key reading: append the `[ymux-brief]` instructions
 — `docs/BRIEF.md`) and `values_lang` (`"auto"` default, `"he"` / `"en"`: the
-language of the brief VALUES, consumed by `context_store::lang_rule`; an
-unknown value reads as auto), container-level `#[serde(default)]`,
+language of the brief VALUES; `auto` follows `i18n.language` via
+`context_store::effective_brief_lang`, then `lang_rule`; a language with no rule
+adds nothing), container-level `#[serde(default)]`,
 hung off `Settings.brief`. Mirrored in `app/src/settings.ts` (`BriefSettings`)
 and round-tripped by SettingsModal's General tab — the settings_save
 whole-document replace makes that mirror mandatory, per the `terminal.rtl`

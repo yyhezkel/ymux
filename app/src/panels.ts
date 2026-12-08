@@ -1,11 +1,38 @@
 // Unified side-panel lifecycle (drawer → float → fullscreen). Each side
-// panel (Notifications, Monitor, Files, Diff; Browser joins later on its
+// panel (Activity, Monitor, Files, Diff; Browser joins later on its
 // own native-webview track) shares one lifecycle: it opens docked as a
 // side drawer, then can either float out into an in-app window or expand
 // to fill the workspace like a maximized pane. This module owns only the
 // small state vocabulary — a per-panel "surface" — that App.tsx drives.
 
-export type PanelId = "notifications" | "monitor" | "files" | "diff" | "tickets" | "queue";
+// "activity" (2026-12-08) = Notifications + Queue + Active sessions as tabs
+// of one panel (ActivityPanel.tsx); they used to be three panels.
+export type PanelId = "activity" | "monitor" | "files" | "diff" | "tickets";
+
+/** The Activity panel's tabs. */
+export type ActivityTab = "notifications" | "queue" | "sessions";
+
+const ACTIVITY_TAB_KEY = "ymux.activity.tab";
+const isActivityTab = (v: unknown): v is ActivityTab =>
+  v === "notifications" || v === "queue" || v === "sessions";
+
+/** The tab the Activity panel showed last; Notifications on a first run. */
+export function loadActivityTab(): ActivityTab {
+  try {
+    const v = localStorage.getItem(ACTIVITY_TAB_KEY);
+    return isActivityTab(v) ? v : "notifications";
+  } catch {
+    return "notifications";
+  }
+}
+
+export function saveActivityTab(tab: ActivityTab): void {
+  try {
+    localStorage.setItem(ACTIVITY_TAB_KEY, tab);
+  } catch {
+    // Storage full or blocked: the panel just forgets the tab.
+  }
+}
 
 /** Where a panel currently lives. `closed` ⇒ not shown. */
 export type Surface = "closed" | "drawer" | "float" | "fullscreen";

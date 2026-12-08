@@ -48,7 +48,7 @@
     "app/src-tauri/mcp/Cargo.toml": "5837dfebec492396ba2177a733127fa3edb014effd634ec973800b5eb0ba1b41",
     "app/src-tauri/mcp/src/main.rs": "516d59fbf54a952563428476101be4681317e0c2828117ea3197ac15422a1cf8",
     "app/src-tauri/src/brief.rs": "39065fb5a2cfa6b1200fe51db1cf8a3d3f0d67824c56e07cb8f430133c747569",
-    "app/src-tauri/src/context_store.rs": "42a54be953365387ee6ee8dd34af807e2097eb785efa35d4b516024a8c46dc60",
+    "app/src-tauri/src/context_store.rs": "e1defa15aa48e0e4775c6c28f18e68176823730773db703e64edfbd790b66559",
     "app/src-tauri/src/rpc_server.rs": "376d99334f6090033b004da4ebe255387d60b9c1d1b887d73fc61c14edd9f53e"
   },
   "backend-sessions": {
@@ -62,7 +62,7 @@
     "app/src-tauri/src/connect_wizard.rs": "a4ac0e67c4128e5deeaaf9a4dc99c438761762ea91a52f9dcd2e1d5b133d14e9",
     "app/src-tauri/src/local_setup.rs": "22e7c76e455e71e2950dc4a1fa2c43fc044944eaaa3ee0f8663ada5462f502de",
     "app/src-tauri/src/local_wizard.rs": "d1ed11abe026659984bb1695d0a7cc692b3c3dde8ba0db740b04316786bae4d1",
-    "app/src-tauri/src/settings.rs": "5ff6db8fa581bd3b38e969da5d96202bdc98c3b44878a8f5956e781bde0c9675",
+    "app/src-tauri/src/settings.rs": "72130ebfe7dca7ce84a0b3256ab0e5a224d42f8abe7226a3a0d15a2841e1ea21",
     "app/src-tauri/src/updater.rs": "db53481ce22374cb499f75f1a89d4fe61dec990650ea496cf7211df43ee9390b",
     "app/src-tauri/src/updater/macos.rs": "de1d85244406fd99d9d4786a82f81b0dae94cb05f2c116c43716a7167086e45a"
   },
@@ -175,6 +175,7 @@
   },
   "frontend-panes": {
     "app/scripts/devmode-snapshot-check.mjs": "5957260ee811b866407400ddfdabe30878f84fcdd3fffa84839eb4393109b992",
+    "app/src/ActivityPanel.tsx": "4ab4952581c57d61f1a89999a4a70a7f077ae563cec920614ce3bf2b77857a35",
     "app/src/AddonsTab.tsx": "5d3cfa78e521a98fdfbcb6c7a17c2c7856087f7ef4064cd354f21d2db1309e33",
     "app/src/AddonsWindow.tsx": "7b6df4ee8ad4aea33a29dc9e9f5ae58f2dc46355742f20c8b23762a58be021bb",
     "app/src/BrowserChrome.tsx": "0e6b58b25290dd038c59fc74f87945a232064ac6f9e5e7fab601a4a47e38bd21",
@@ -196,8 +197,8 @@
     "app/src/PaneTargetSelect.tsx": "01aabd9201f3c4435d21e640e3607a9d9c3de0d13e192a6fb2ff5d8ed07a53a2",
     "app/src/PortsWindow.tsx": "52971e77ee3bc3bc2f49954dc12f568268982d6981143971dc5cccc5ffc976e5",
     "app/src/PrStatusCard.tsx": "1a6538adc8cc6e8cde2509a2a9e286a9defb2617e85758859c0421672c53393e",
-    "app/src/QueuePanel.tsx": "a351412f49dec97f0df758066c142f173f009c7660ef9395b3c021cd4cbf47ee",
-    "app/src/SessionsOverviewWindow.tsx": "5d91c157536171a6417506557baf2c3ba5956ac3f1471954b2a7c7dc203f9889",
+    "app/src/QueuePanel.tsx": "d5ce29674a7c3a0f37b82c55598c75b89c409ef0753187d035724ecfb07dbe11",
+    "app/src/SessionsOverviewWindow.tsx": "c2129fcf049ecd7a3b4cf316bd2a22c603e3ba8ea3eafe4a590700032f580709",
     "app/src/TicketModal.tsx": "d9e64796c8032db5ce893f0dd2dfe96b8c387509bae58c428b9fa650a457d120",
     "app/src/TicketsPanel.tsx": "62cf05ef85f2d04e60a6ff8a044065cbaef84bc669fa5901276ee4254c8eb376",
     "app/src/TransferBar.tsx": "19997105e7db2d1f11ed0e04ed235a7f088458cf19685a66fbb80d75c7b78f13",
@@ -217,10 +218,10 @@
   },
   "frontend-shell": {
     "app/src/AgentLight.tsx": "cd906a7ddce5e29388fe52001a27d63fe54d4e0b2329b2a1c84f4ca5b4713b8e",
-    "app/src/App.tsx": "d26325b5a9dbceb7bb11993674727e80b95afa16ca9187174427a56a7119abb4",
+    "app/src/App.tsx": "bd1fbe1c7e870bb2bbc4319c9a3a66db084e175b6f6eed45f77ac8ea02275cb9",
     "app/src/BriefingCard.tsx": "74ddaa2fe32a3d7904eb3db62ecf77184ca4f4871d4d6d28168241d376f8523a",
     "app/src/CommandPalette.tsx": "3d22f297ab445d93ab62e9fbbe698ea76517b0aa90f6debcce8e35da770be767",
-    "app/src/ContextRail.tsx": "e2d58bebfcc0d8b0855e06241eb8cd95fbce82e2438209d15dc7cddb78b7aa56",
+    "app/src/ContextRail.tsx": "7299500f1d3ac02ce0b683f317eeb7d584c951c258433cba087b01f30da77ef9",
     "app/src/Divider.tsx": "d8eca6fe0f2844a0d48394fa5b5b1e74d25f4a425419bf507143dcc6bbcc5569",
     "app/src/IntentEditor.tsx": "0505ea5a06305c4d059fe6bd2365e620c2aa6f5cc4124828e508b1bce04c1d14",
     "app/src/LayoutView.tsx": "8f2b35f0626c8aa27604803a61fedc2260d84728b9e8060d907066089510f3d7",
@@ -244,7 +245,7 @@
     "app/src/paneAgentState.ts": "a9781d4a705fa617eeacff5d40581e8ecdcbe49bea7a2cf2bb20399307af724e",
     "app/src/paneDrag.ts": "fbee1649b629dbf59ecd65aca186d7a5f8986254daa80a769ad8290d9dbf6e7f",
     "app/src/paneTitle.ts": "83828e3dc673da021dfb955a2ca0a428c52be6e7f59576cdafe99c730c4fb9b6",
-    "app/src/panels.ts": "4422e55ca152e8b0e4984607ebee5e7b7a64960a9b96c8b1d6c0b93de57f87ed",
+    "app/src/panels.ts": "4921e357a6fa26c61d81ffe94182b4a38d33a3fe911f78ddbf44699ea1061798",
     "app/src/queueModel.ts": "0c9eedc950fd125149af062a8d62b67dcf2c20bdf17bc89052ba0995a6f652d8",
     "app/src/useNarrow.ts": "778590346d2ea176aa7dca92bbbb4b5bfb832de8227c54488884e08999e9402a",
     "app/src/windowPaneName.ts": "c34351f9c7255c9f6c63a8e2491a53c93d2c6cf7b600d688e23ea7abd48da0cd",

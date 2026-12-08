@@ -12,7 +12,8 @@ import { PaneTabs } from "./PaneTabs";
 import { agentAnnounceKey, trafficLight, trafficLightKey, type AnnounceSnapshot, type PaneAgentState, type TrafficLight } from "./paneAgentState";
 import type { PaneAgentSnapshot } from "./bindings/PaneAgentSnapshot";
 import type { PaneBriefEntry } from "./bindings/PaneBriefEntry";
-import { QueuePanel } from "./QueuePanel";
+import { QueueBody } from "./QueuePanel";
+import { ActivityPanel, type ActivityCounts } from "./ActivityPanel";
 import { BriefingCard } from "./BriefingCard";
 import { ContextRail, loadRailPrefs, saveRailPrefs } from "./ContextRail";
 import { RAIL_COLLAPSED_W } from "./contextModel";
@@ -48,9 +49,7 @@ import {
   IconGitCompare,
   IconColumns,
   IconMore,
-  IconBot,
   IconRows,
-  IconTerminal,
 } from "./icons";
 import { createNarrow } from "./useNarrow";
 import { AddonsWindow } from "./AddonsWindow";
@@ -69,7 +68,15 @@ import { parseCapture, pendingCapture, setPendingCapture } from "./browserDevMod
 import { FileManagerPane } from "./FileManagerPane";
 import { PanelSurface } from "./PanelSurface";
 import type { Geometry } from "./floatingWindow";
-import { closeOtherDrawers, type PanelId, type Surface, type PanelSurfaces } from "./panels";
+import {
+  closeOtherDrawers,
+  loadActivityTab,
+  saveActivityTab,
+  type ActivityTab,
+  type PanelId,
+  type Surface,
+  type PanelSurfaces,
+} from "./panels";
 import {
   TerminalInstance,
   copyTerminalSelection,
@@ -231,6 +238,19 @@ function App() {
   const closePanel = (id: PanelId) => setSurface(id, "closed");
   const floatPanel = (id: PanelId) => setSurface(id, "float"); // ⤢ → in-app floating window
   const expandPanel = (id: PanelId) => setSurface(id, "fullscreen"); // ⛶ → maximized-pane overlay
+  // 2026-12-08: Notifications, the Queue and Active sessions are tabs of one
+  // "activity" panel. The panel remembers its last tab across restarts.
+  const [activityTab, setActivityTabRaw] = createSignal<ActivityTab>(loadActivityTab());
+  const setActivityTab = (tab: ActivityTab) => {
+    setActivityTabRaw(tab);
+    saveActivityTab(tab);
+  };
+  /** Show the Activity panel on `tab`. A closed panel opens docked; an open
+   *  one keeps its surface (a floating panel is not yanked back to a drawer). */
+  const openActivity = (tab: ActivityTab) => {
+    setActivityTab(tab);
+    if (surfaceOf("activity") === "closed") openPanel("activity");
+  };
 
   // v0.4.4 (Task 1): auto-connect on secondary panels. Opening Monitor / Files
   // / Browser / Ports in a *disconnected* SSH workspace used to fail with
@@ -487,15 +507,45 @@ function App() {
   // registry (see panels.ts) under the "monitor" id.
   const [addonsWin, setAddonsWin] = createSignal<{ id: string; name: string } | null>(null);
   // Phase 90: the active-sessions overview, per workspace (from right-click).
-  // The Active sessions dialog's target survives a close (2026-12-08): the
-  // window keeps its list and summaries for it, and the header button reopens
-  // it. Only `sessionsOpen` toggles.
+  // The Active sessions target survives a close (2026-12-08): the window
+  // keeps its list and summaries for it. Since the Activity merge it is the
+  // panel's Sessions tab: "open" while that tab shows, rendered into the
+  // tab's host element.
   const [sessionsWin, setSessionsWin] = createSignal<{ id: string; name: string } | null>(null);
-  const [sessionsOpen, setSessionsOpen] = createSignal(false);
-  const openSessionsOverview = (id: string) => {
+  const [sessionsHost, setSessionsHost] = createSignal<HTMLElement | null>(null);
+  const sessionsOpen = () =>
+    surfaceOf("activity") !== "closed" && activityTab() === "sessions";
+  /** Point the Sessions tab at workspace `id` (a machine or folder header). */
+  const setSessionsTarget = (id: string) => {
     const ws = file().workspaces.find((w) => w.id === id);
     setSessionsWin({ id, name: ws?.name ?? "" });
-    setSessionsOpen(true);
+  };
+  /** The Sessions tab's target when nothing picked one: the last one if it
+   *  is on the active screen's machine (same folder scope, same summaries),
+   *  else the nearest folder header of the active screen, else its machine. */
+  const ensureSessionsTarget = () => {
+    const ws = activeWs();
+    if (!ws) return;
+    const root = rootIdOf(ws.id);
+    const last = sessionsWin()?.id;
+    const lastLive = last && file().workspaces.some((w) => w.id === last);
+    if (lastLive && rootIdOf(last) === root) return;
+    const folder = headerChain().find((w) => w.is_folder || w.is_project_root);
+    setSessionsTarget(folder?.id ?? root);
+  };
+  /** Right-click "Active sessions…": that header, on the Sessions tab. The
+   *  table is wide, so a closed panel opens fullscreen here, as the old
+   *  dialog did; an open panel keeps its surface. */
+  const openSessionsOverview = (id: string) => {
+    setSessionsTarget(id);
+    setActivityTab("sessions");
+    if (surfaceOf("activity") === "closed") expandPanel("activity");
+  };
+  /** Tab click / header button / palette: the Sessions tab picks its own
+   *  target first. */
+  const selectActivityTab = (tab: ActivityTab) => {
+    if (tab === "sessions") ensureSessionsTarget();
+    setActivityTab(tab);
   };
   // Project folders: the pin dialog and the new-worktree dialog share
   // one modal, discriminated by `kind`.
@@ -1250,7 +1300,9 @@ function App() {
     const accels = shortcutTable();
     return [
       { id: "workspace.new", ...labels("cmd.workspace.new"), handler: () => openNewWorkspace() },
-      { id: "queue.open", ...labels("cmd.queue.open"), handler: () => openPanel("queue") },
+      { id: "queue.open", ...labels("cmd.queue.open"), handler: () => openActivity("queue") },
+      { id: "notifications.open", ...labels("cmd.notifications.open"), handler: () => openActivity("notifications") },
+      { id: "sessions.open", ...labels("cmd.sessions.open"), enabled: () => hasWs, handler: () => { ensureSessionsTarget(); openActivity("sessions"); } },
       { id: "jump.open", ...labels("cmd.jump.open"), handler: () => setShowJump(true) },
       { id: "contextRail.toggle", ...labels("cmd.contextRail.toggle"), handler: () => toggleContextRail() },
       { id: "briefing.show", ...labels("cmd.briefing.show"), enabled: () => hasWs, handler: () => { if (ws) setBriefingWs(ws.id); } },
@@ -1431,6 +1483,18 @@ function App() {
     allPaneAgentRows().filter(
       (r) => inQueue(r) && QUEUE_BUCKET[queueStatus(r)] <= 1,
     ).length;
+  // The Activity button's badge and its tabs' counts (one number per tab).
+  // A plain function, not a memo: a memo would run at setup, before the
+  // signals allPaneAgentRows reads are all declared.
+  const activityCounts = (): ActivityCounts => ({
+    notifications: unreadNotifs(),
+    queue: queueNeedsYouCount(),
+    sessions: overviewInFlight(),
+  });
+  const activityTotal = () => {
+    const c = activityCounts();
+    return c.notifications + c.queue + c.sessions;
+  };
   // The one "go to this pane" path: the Queue and the jump palette both call
   // it. The target is re-checked because a jump row is a snapshot and its
   // pane can close while the palette is open.
@@ -2823,7 +2887,9 @@ function App() {
   };
 
   const openSessionAsWorkspace = async (wsId: string, s: TmuxSessionInfo) => {
-    setSessionsOpen(false);
+    // Get the panel out of the way of the screen being opened; a floating
+    // one does not cover it, so it stays.
+    if (surfaceOf("activity") !== "float") closePanel("activity");
     await openSessionRow(wsId, {
       name: s.name,
       display: sessionDisplay(s),
@@ -3824,8 +3890,10 @@ function App() {
     // BRIEF: the cross-workspace agent Queue.
     { id: "toggle_queue", run: (e) => {
       e.preventDefault();
-      if (surfaceOf("queue") === "closed") openPanel("queue");
-      else closePanel("queue");
+      // The Activity panel's Queue tab: closes it only when it is already
+      // showing the Queue, otherwise opens / switches to it.
+      if (surfaceOf("activity") !== "closed" && activityTab() === "queue") closePanel("activity");
+      else openActivity("queue");
     } },
     // Phase 105: collapse / expand the Context Rail.
     { id: "toggle_context_rail", run: (e) => {
@@ -5052,64 +5120,37 @@ function App() {
                 <IconFolder />
                 <span class="ws-header-btn-label">{t("sidebar.files.label")}</span>
               </button>
-              {/* BRIEF (beta feedback): the Queue lived behind Ctrl+Shift+Q
-                  only — a feature nobody can see dies quietly. Visible
-                  button next to the bell; badge = panes needing you across
-                  ALL workspaces. Same openPanel the keybinding and the
-                  palette call. */}
+              {/* 2026-12-08 (Yossi): ONE Activity button where Queue,
+                  Sessions and the bell were three. It opens the panel on its
+                  last tab. Badge = everything that wants you: unread
+                  notifications + agent panes waiting/stuck (ALL workspaces)
+                  + summaries still being generated; red when an agent waits,
+                  since that one blocks work. The tooltip breaks it down. */}
               <button
                 class="ws-header-btn notif-bell"
-                title={t("queue.title")}
-                onClick={() => openPanel("queue")}
-              >
-                <IconBot />
-                <span class="ws-header-btn-label">{t("queue.btn.label")}</span>
-                <Show when={queueNeedsYouCount() > 0}>
-                  <span class="notif-bell-badge">
-                    {queueNeedsYouCount() > 99 ? "99+" : queueNeedsYouCount()}
-                  </span>
-                </Show>
-              </button>
-              {/* Active sessions (2026-12-08, Yossi: "make it a button like
-                  Notifications"). Reopens the last dialog when it was on this
-                  machine — same folder scope, same summaries — else the
-                  nearest folder header of the active screen, else its
-                  machine. Badge = summaries still being generated. */}
-              <button
-                class="ws-header-btn notif-bell"
-                title={t("sessions.btn.tooltip")}
+                title={t("activity.btn.tooltip", {
+                  notifications: activityCounts().notifications,
+                  queue: activityCounts().queue,
+                  sessions: activityCounts().sessions,
+                })}
                 onClick={() => {
-                  const ws = activeWs();
-                  if (!ws) return;
-                  const root = rootIdOf(ws.id);
-                  const last = sessionsWin()?.id;
-                  const lastLive = last && file().workspaces.some((w) => w.id === last);
-                  if (lastLive && rootIdOf(last) === root) {
-                    openSessionsOverview(last);
+                  if (surfaceOf("activity") !== "closed") {
+                    closePanel("activity");
                     return;
                   }
-                  const folder = headerChain().find((w) => w.is_folder || w.is_project_root);
-                  openSessionsOverview(folder?.id ?? root);
+                  if (activityTab() === "sessions") ensureSessionsTarget();
+                  openPanel("activity");
                 }}
               >
-                <IconTerminal />
-                <span class="ws-header-btn-label">{t("sessions.btn.label")}</span>
-                <Show when={overviewInFlight() > 0}>
-                  <span class="notif-bell-badge">{overviewInFlight()}</span>
-                </Show>
-              </button>
-              {/* Feedback reorg: Notifications button lives at the header edge,
-                  after Monitor. Moved here from the sidebar so all workspace
-                  tools sit together. Badge shows the unread count. */}
-              <button
-                class="ws-header-btn notif-bell"
-                title={t("notif.title")}
-                onClick={() => openPanel("notifications")}
-              >
                 <IconBell />
-                <span class="ws-header-btn-label">{t("notif.title")}</span>
-                <Show when={unreadNotifs() > 0}>
-                  <span class="notif-bell-badge">{unreadNotifs() > 99 ? "99+" : unreadNotifs()}</span>
+                <span class="ws-header-btn-label">{t("activity.btn.label")}</span>
+                <Show when={activityTotal() > 0}>
+                  <span
+                    class="notif-bell-badge"
+                    classList={{ calm: activityCounts().queue === 0 }}
+                  >
+                    {activityTotal() > 99 ? "99+" : activityTotal()}
+                  </span>
                 </Show>
               </button>
               {/* Header ⋯ menu (tabs-toggle declutter): the less-frequent
@@ -5454,34 +5495,31 @@ function App() {
           own global store, opened by FileManager .md double-click. */}
       <MarkdownViewer />
 
-      {/* Unified side-panel lifecycle (see panels.ts): Notifications + Files
+      {/* Unified side-panel lifecycle (see panels.ts): Activity + Files
           each open docked as a drawer, then float out or expand to fullscreen.
           One PanelSurface per panel drives all three surfaces. Monitor is the
           InsightsWindow above; Diff + Browser follow on their own tracks. */}
-      <PanelSurface
-        surface={surfaceOf("notifications")}
-        icon={<IconBell />}
-        title={t("notif.title")}
-        bodyClass="notif-body"
-        drawerStorageKey="ymux.drawer-width.notifications"
-        drawerDefaultWidth={440}
-        drawerMinWidth={320}
-        floatStorageKey="ymux.panel-notifications-geometry"
-        floatDefault={{ x: 220, y: 90, w: 440, h: 640 } satisfies Geometry}
-        floatMinW={320}
-        floatMinH={360}
-        onClose={() => closePanel("notifications")}
-        onDrawer={() => openPanel("notifications")}
-        onFloat={() => floatPanel("notifications")}
-        onFullscreen={() => expandPanel("notifications")}
-        headerActions={() => (
+      {/* 2026-12-08: Notifications + Queue + Active sessions, one panel with
+          tabs (ActivityPanel.tsx). Each body is what its own panel rendered
+          before; the Queue's data still comes from allPaneAgentRows so it
+          can never disagree with the tab strip or the sidebar. */}
+      <ActivityPanel
+        surface={surfaceOf("activity")}
+        tab={activityTab()}
+        onTab={selectActivityTab}
+        counts={activityCounts()}
+        onClose={() => closePanel("activity")}
+        onDrawer={() => openPanel("activity")}
+        onFloat={() => floatPanel("activity")}
+        onFullscreen={() => expandPanel("activity")}
+        notificationActions={() => (
           <NotifHeaderActions onMarkAllRead={markAllNotifRead} onClear={clearNotifs} />
         )}
-        body={() => (
+        notificationsBody={() => (
           <NotificationCenter
             items={notifications()}
             readIds={notifRead()}
-            onClose={() => closePanel("notifications")}
+            onClose={() => closePanel("activity")}
             // 66.G: jump to the exact pane. When only the pane is known
             // (OSC path), resolve its workspace by scanning the layouts.
             onJump={(wsId, paneId) => {
@@ -5505,6 +5543,19 @@ function App() {
             workspaceName={(id) => file().workspaces.find((w) => w.id === id)?.name}
           />
         )}
+        queueBody={() => (
+          <QueueBody
+            rows={allPaneAgentRows()}
+            nowMs={agentClockMs()}
+            onJump={(wsId, paneId) => {
+              if (surfaceOf("activity") === "drawer") closePanel("activity");
+              void jumpToPane(wsId, paneId);
+            }}
+          />
+        )}
+        onSessionsHost={(el, prev) =>
+          setSessionsHost((cur) => (el ? el : cur === prev ? null : cur))
+        }
       />
       <PanelSurface
         surface={surfaceOf("files")}
@@ -5647,23 +5698,6 @@ function App() {
         onFullscreen={() => expandPanel("tickets")}
       />
 
-      {/* BRIEF: the cross-workspace agent Queue — every agent pane sorted
-          by who needs the user. Data comes from allPaneAgentRows so it can
-          never disagree with the tab strip or the sidebar. */}
-      <QueuePanel
-        surface={surfaceOf("queue")}
-        rows={allPaneAgentRows()}
-        nowMs={agentClockMs()}
-        onJump={(wsId, paneId) => {
-          if (surfaceOf("queue") === "drawer") closePanel("queue");
-          void jumpToPane(wsId, paneId);
-        }}
-        onClose={() => closePanel("queue")}
-        onDrawer={() => openPanel("queue")}
-        onFloat={() => floatPanel("queue")}
-        onFullscreen={() => expandPanel("queue")}
-      />
-
       {/* Phase 68 (UX): per-workspace Add-ons window (from right-click). */}
       <AddonsWindow
         open={!!addonsWin()}
@@ -5686,9 +5720,12 @@ function App() {
         onClose={() => setAddonsWin(null)}
       />
 
-      {/* Phase 90: per-workspace active-sessions overview (from right-click). */}
+      {/* Phase 90: the active-sessions overview. Always mounted, so its list,
+          selection and a running summarize survive; it renders into the
+          Activity panel's Sessions tab through `host`. */}
       <SessionsOverviewWindow
         open={sessionsOpen() && !!sessionsWin()}
+        host={sessionsHost() ?? undefined}
         workspaceId={sessionsWin()?.id}
         workspaceName={sessionsWin()?.name}
         hostId={(() => {
@@ -5712,7 +5749,6 @@ function App() {
             return !ws || ws.connection == null || ws.connection.type === "local";
           })()
         }
-        onClose={() => setSessionsOpen(false)}
         onOpen={(s) => {
           const id = sessionsWin()?.id;
           if (!id) return Promise.resolve();

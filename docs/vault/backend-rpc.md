@@ -237,9 +237,11 @@ parts: the context (`context_for_hook`, skipped when
 (`with_protocol`, skipped when `settings.brief.inject_protocol` is false; default
 on). `with_protocol` appends `BRIEF_PROTOCOL` (`include_str!` of
 `app/src/brief-protocol.txt`, the same file as the Queue's `BRIEF_SNIPPET`) after
-a blank line, outside `INJECT_MAX_BYTES`, plus one `lang_rule(values_lang)` line
-when `settings.brief.values_lang` is `he` / `en` ("write every brief VALUE in …,
-keys and status words stay as shown"; `auto`/unknown adds nothing). With an empty context the block is the
+a blank line, outside `INJECT_MAX_BYTES`, plus one `lang_rule` line for
+`effective_brief_lang(values_lang, i18n.language)` — `auto` resolves to the UI
+language, an explicit `he` / `en` wins — with rules for he / en / ar / ru ("write
+every brief VALUE in …, keys and status words stay as shown"; an unknown
+language adds nothing). With an empty context the block is the
 whole answer, so `clear` and an empty `startup` get it too. `context_for_hook`
 reads this session's
 record, the pane's workspace (falling back to the record's `ws_id`) and that
