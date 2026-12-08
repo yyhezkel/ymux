@@ -2010,6 +2010,9 @@ function App() {
   ) => {
     try {
       const isRepo = await backend.call<boolean>("project_folder_probe", { path, connection });
+      const before = file().workspaces.length;
+      // Already pinned there → the backend reveals + activates the existing
+      // folder instead of adding rows (no growth = that case).
       const f = await backend.call<WorkspacesFile>("workspace_pin_project_folder", {
         parentWorkspaceId,
         path,
@@ -2018,7 +2021,8 @@ function App() {
       });
       updateFile(f);
       if (f.active_workspace_id) await handleSetActive(f.active_workspace_id);
-      if (!isRepo) flashSummaryToast("ok", t("pf.pinned.noGit"));
+      if (f.workspaces.length === before) flashSummaryToast("ok", t("pf.pinned.already"));
+      else if (!isRepo) flashSummaryToast("ok", t("pf.pinned.noGit"));
     } catch (e) {
       log.error("pin project folder failed", e);
       flashSummaryToast("err", String(e));

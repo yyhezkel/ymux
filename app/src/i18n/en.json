@@ -1416,6 +1416,7 @@
   "pf.checkGit": "Check for a git repository",
   "pf.checkGit.found": "“{name}” is a git repository — its worktrees are listed now",
   "pf.pinned.noGit": "Pinned. No git repository here — after git init, use “Check for a git repository”",
+  "pf.pinned.already": "Already pinned here — showing it",
   "pane.kill.failed": "Could not destroy session {name}",
   "pane.kill.noMultiplexer": "The multiplexer is not installed — the session was NOT destroyed",
   "connect.tmuxPick.delete": "Delete this session",

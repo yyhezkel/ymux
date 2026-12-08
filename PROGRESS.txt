@@ -8144,3 +8144,13 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Result: case-insensitive substring over name / card title / cwd; ancestors of a match and descendants of a matching folder stay; collapsed headers/groups open while a query is set; Esc clears, second Esc blurs; composes with the live-only toggle; not persisted. New shortcut `focus_sidebar_search` (Ctrl+Shift+F, general group, rebindable) widens an icons rail first. i18n en/he/ar/ru.
   Files: app/src/Sidebar.tsx, app/src/App.tsx, app/src/sidebar.css, app/src/shortcuts.ts, app/src/bindings/Shortcuts.ts, app/src-tauri/src/settings.rs, app/src/i18n/*.json, docs/vault/frontend-{shell,lib}.md, docs/vault/backend-wizards.md, .vault-lock.json.
   Compiles-untested until CI + live run.
+
+[2026-12-08] fix(pin-folder): pinned project folder invisible + "already pinned" on retry
+  Root cause: workspace_pin_project_folder's duplicate check matched ANY child of the parent with that cwd
+  (session rows / `shell` screens are cards, not folders), while the sidebar draws a folder only for a header
+  row (is_folder || is_project_root). Also a pin under a collapsed machine/group landed out of sight.
+  Fix: pin_project_folder_in (pure) + pinned_folder_under (header rows only, same_folder_path: trailing sep,
+  Windows case/sep-insensitive) + reveal_workspace (expand row, ancestors, root's group). Re-pinning an existing
+  folder now reveals + activates it (toast pf.pinned.already) instead of erroring.
+  Files: app/src-tauri/src/lib.rs (+pin_folder_tests), app/src/App.tsx, i18n x4, vault backend-core/frontend-shell.
+  Result: compiles-untested pending CI.

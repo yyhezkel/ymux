@@ -6322,6 +6322,158 @@ fn ancestors_of(file: &WorkspacesFile, id: &str) -> Vec<String> {
     out
 }
 
+/// Same directory, for the pin duplicate check. Trailing separators are
+/// ignored (`/srv/app/` == `/srv/app`). A Windows-shaped path (a `\` or a
+/// drive letter) also ignores case and separator kind, because the folder
+/// picker and a typed path disagree on both. A POSIX path stays exact —
+/// Linux file systems are case-sensitive.
+fn same_folder_path(a: &str, b: &str) -> bool {
+    fn trimmed(p: &str) -> &str {
+        let t = p.trim();
+        let s = t.trim_end_matches(['/', '\\']);
+        // Keep `/` and `C:\` meaningful instead of trimming them to nothing.
+        if s.is_empty() || s.ends_with(':') { t } else { s }
+    }
+    fn windows_shaped(p: &str) -> bool {
+        let b = p.as_bytes();
+        p.contains('\\') || (b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic())
+    }
+    let (a, b) = (trimmed(a), trimmed(b));
+    if windows_shaped(a) || windows_shaped(b) {
+        let norm = |p: &str| {
+            let mut s = p.replace('\\', "/").to_lowercase();
+            // `C:\` and `c:/` → `c:` so the root compares equal either way.
+            if s.ends_with(":/") { s.pop(); }
+            s
+        };
+        norm(a) == norm(b)
+    } else {
+        a == b
+    }
+}
+
+/// The pinned folder for `path` directly under `parent_id`, if there is
+/// one. Only HEADER rows count (`is_folder || is_project_root`) — the same
+/// rule the sidebar draws a folder by. The old check matched ANY child with
+/// that cwd, so a session row or a `shell` screen sitting in the directory
+/// (a card, not a folder) refused the pin with "already pinned here" while
+/// no folder was on screen.
+fn pinned_folder_under(file: &WorkspacesFile, parent_id: &str, path: &str) -> Option<String> {
+    file.workspaces
+        .iter()
+        .find(|w| {
+            w.parent_id.as_deref() == Some(parent_id)
+                && (w.is_folder || w.is_project_root)
+                && w.cwd.as_deref().is_some_and(|c| same_folder_path(c, path))
+        })
+        .map(|w| w.id.clone())
+}
+
+/// Make a row visible in the sidebar: expand the row itself, every
+/// ancestor header, and the group its root sits in. A pin under a
+/// collapsed machine (or a collapsed group) used to land out of sight.
+fn reveal_workspace(file: &mut WorkspacesFile, id: &str) {
+    let mut chain = ancestors_of(file, id);
+    // ancestors_of is nearest-first, so the root is its LAST entry (or the
+    // row itself when it has no parent).
+    let root = chain.last().cloned().unwrap_or_else(|| id.to_string());
+    chain.push(id.to_string());
+    let root_group = file
+        .workspaces
+        .iter()
+        .find(|w| w.id == root)
+        .and_then(|w| w.group_id.clone());
+    for w in file.workspaces.iter_mut() {
+        if chain.contains(&w.id) {
+            w.is_collapsed = false;
+        }
+    }
+    if let Some(gid) = root_group {
+        for g in file.groups.iter_mut() {
+            if g.id == gid {
+                g.is_collapsed = false;
+            }
+        }
+    }
+}
+
+/// What `pin_project_folder_in` did: a new folder header, or the one that
+/// was already there (revealed and activated, not duplicated).
+#[derive(Debug, PartialEq)]
+enum PinOutcome {
+    Pinned(String),
+    AlreadyPinned(String),
+}
+
+/// The disk-free body of `workspace_pin_project_folder` (`pin_folder_tests`).
+fn pin_project_folder_in(
+    file: &mut WorkspacesFile,
+    parent_workspace_id: &str,
+    path: &str,
+    name: Option<String>,
+    is_project_root: bool,
+) -> Result<PinOutcome, String> {
+    let path = path.trim().to_string();
+    if path.is_empty() {
+        return Err("project path is required".to_string());
+    }
+    let parent = file
+        .workspaces
+        .iter()
+        .find(|w| w.id == parent_workspace_id)
+        .ok_or_else(|| "workspace not found".to_string())?;
+    let conn = parent.connection.clone();
+
+    // Two repos in one ancestor chain would each scan the same
+    // worktrees and render them under different parents.
+    if parent.is_project_root
+        || ancestors_of(file, parent_workspace_id)
+            .iter()
+            .any(|a| file.workspaces.iter().any(|w| &w.id == a && w.is_project_root))
+    {
+        return Err("this workspace is already inside a project folder".to_string());
+    }
+    // Idempotent, like `workspace_open_worktree`: the folder is already
+    // here, so show it instead of refusing with an error that points at
+    // a row the user cannot see.
+    if let Some(existing) = pinned_folder_under(file, parent_workspace_id, &path) {
+        reveal_workspace(file, &existing);
+        if let Some(screen) = first_screen_of(file, &existing) {
+            file.active_workspace_id = Some(screen);
+        }
+        return Ok(PinOutcome::AlreadyPinned(existing));
+    }
+
+    let label = match name.map(|n| n.trim().to_string()) {
+        Some(n) if !n.is_empty() => n,
+        _ => {
+            let b = path_basename(&path);
+            if b.is_empty() { path.clone() } else { b }
+        }
+    };
+    let effective = conn.unwrap_or(Connection::Local { shell: None });
+    let new_id = new_workspace_id();
+    // Phase 92: the folder is a HEADER — no panes of its own — with a
+    // first `shell` screen in that directory, which is what opens.
+    let folder = Workspace {
+        id: new_id.clone(),
+        name: label,
+        cwd: Some(path),
+        connection: Some(effective.clone()),
+        layout: None,
+        parent_id: Some(parent_workspace_id.to_string()),
+        is_project_root,
+        is_folder: true,
+        ..Default::default()
+    };
+    file.workspaces.push(folder.clone());
+    let screen = screen_under(file, &folder, DEFAULT_SCREEN_NAME.to_string(), single_terminal_layout(effective));
+    file.active_workspace_id = Some(screen.id.clone());
+    file.workspaces.push(screen);
+    reveal_workspace(file, &new_id);
+    Ok(PinOutcome::Pinned(new_id))
+}
+
 /// Pin a folder as a child workspace of `parent_workspace_id`.
 ///
 /// The caller validates the path with `worktrees::project_folder_probe`
@@ -6333,7 +6485,8 @@ fn ancestors_of(file: &WorkspacesFile, id: &str) -> Vec<String> {
 /// the row is stored `is_folder`, so it stays a header across reloads. The
 /// child inherits a CLONE of the parent's connection: the folder must
 /// keep working when the parent is disconnected, and the SSH handle is
-/// resolved per call by user@host:port anyway.
+/// resolved per call by user@host:port anyway. Pinning a folder that is
+/// already pinned there reveals and activates it instead of erroring.
 #[tauri::command]
 fn workspace_pin_project_folder(
     state: State<'_, AppState>,
@@ -6343,77 +6496,25 @@ fn workspace_pin_project_folder(
     name: Option<String>,
     is_project_root: bool,
 ) -> Result<WorkspacesFile, String> {
-    let path = path.trim().to_string();
-    if path.is_empty() {
-        return Err("project path is required".to_string());
-    }
-    let new_id = new_workspace_id();
-    {
+    let outcome = {
         let mut file = state
             .workspaces
             .lock()
             .map_err(|e| format!("workspaces lock poisoned: {e}"))?;
-        let parent = file
-            .workspaces
-            .iter()
-            .find(|w| w.id == parent_workspace_id)
-            .ok_or_else(|| "workspace not found".to_string())?;
-        let conn = parent.connection.clone();
-
-        // Two repos in one ancestor chain would each scan the same
-        // worktrees and render them under different parents.
-        if parent.is_project_root
-            || ancestors_of(&file, &parent_workspace_id)
-                .iter()
-                .any(|a| {
-                    file.workspaces
-                        .iter()
-                        .any(|w| &w.id == a && w.is_project_root)
-                })
-        {
-            return Err("this workspace is already inside a project folder".to_string());
-        }
-        if file.workspaces.iter().any(|w| {
-            w.parent_id.as_deref() == Some(parent_workspace_id.as_str())
-                && w.cwd.as_deref() == Some(path.as_str())
-        }) {
-            return Err("this folder is already pinned here".to_string());
-        }
-
-        let label = match name.map(|n| n.trim().to_string()) {
-            Some(n) if !n.is_empty() => n,
-            _ => {
-                let b = path_basename(&path);
-                if b.is_empty() { path.clone() } else { b }
-            }
-        };
-        let effective = conn.clone().unwrap_or(Connection::Local { shell: None });
-        // Phase 92: the folder is a HEADER — no panes of its own — with a
-        // first `shell` screen in that directory, which is what opens.
-        let folder = Workspace {
-            id: new_id.clone(),
-            name: label,
-            cwd: Some(path.clone()),
-            connection: Some(effective.clone()),
-            layout: None,
-            parent_id: Some(parent_workspace_id.clone()),
-            is_project_root,
-            is_folder: true,
-            ..Default::default()
-        };
-        file.workspaces.push(folder.clone());
-        let screen = screen_under(&file, &folder, DEFAULT_SCREEN_NAME.to_string(), single_terminal_layout(effective));
-        file.active_workspace_id = Some(screen.id.clone());
-        file.workspaces.push(screen);
-    }
+        pin_project_folder_in(&mut file, &parent_workspace_id, &path, name, is_project_root)?
+    };
     persist(&state)?;
     let _ = app.emit("workspaces:changed", ());
-    log_info(
-        "WORKSPACE",
-        &format!(
-            "pinned a project folder under ws={parent_workspace_id} as ws={new_id} (repo={is_project_root})"
+    match &outcome {
+        PinOutcome::Pinned(id) => log_info(
+            "WORKSPACE",
+            &format!("pinned a project folder under ws={parent_workspace_id} as ws={id} (repo={is_project_root})"),
         ),
-    );
+        PinOutcome::AlreadyPinned(id) => log_info(
+            "WORKSPACE",
+            &format!("project folder already pinned under ws={parent_workspace_id} as ws={id} — revealed it"),
+        ),
+    }
     Ok(state.workspaces.lock().map_err(|e| e.to_string())?.clone())
 }
 
@@ -13956,6 +14057,107 @@ mod claude_session_scope_tests {
         assert!(!paths_equal("/srv/p", "/srv/p2"));
         // A worktree is NOT its repo: sessions must not leak between them.
         assert!(!paths_equal("/srv/p", "/srv/p-feature"));
+    }
+}
+
+#[cfg(test)]
+mod pin_folder_tests {
+    // The "pinned a folder, it is not in the sidebar, pinning again says
+    // it already exists" bug (2026-12-08): the duplicate check matched any
+    // child with that cwd — a session row or a `shell` screen — while the
+    // sidebar draws a folder only for a header row.
+    use super::{pin_project_folder_in, same_folder_path, PinOutcome, WorkspacesFile};
+
+    /// A collapsed SSH machine in a collapsed group, with a session row
+    /// and a screen whose cwd is `/home/runner/app`, and no folder yet.
+    fn machine() -> WorkspacesFile {
+        serde_json::from_str(
+            r#"{
+              "version": 4,
+              "active_workspace_id": "sh",
+              "groups": [ { "id": "g", "name": "dev", "is_collapsed": true } ],
+              "workspaces": [
+                { "id": "srv", "name": "dev-5", "group_id": "g", "is_collapsed": true,
+                  "connection": { "type": "ssh", "host": "203.0.113.5", "user": "runner", "port": 22 } },
+                { "id": "sh", "name": "shell", "parent_id": "srv", "cwd": "/home/runner/app",
+                  "layout": { "kind": "pane", "pane_id": "p_sh" } },
+                { "id": "row", "name": "app-2", "parent_id": "srv", "tmux_session": "app-2",
+                  "cwd": "/home/runner/app/", "layout": { "kind": "pane", "pane_id": "p_row" } }
+              ]
+            }"#,
+        )
+        .unwrap()
+    }
+
+    fn folders_under<'a>(f: &'a WorkspacesFile, parent: &str) -> Vec<&'a super::Workspace> {
+        f.workspaces
+            .iter()
+            .filter(|w| w.parent_id.as_deref() == Some(parent) && w.is_folder)
+            .collect()
+    }
+
+    #[test]
+    fn a_screen_or_session_row_in_the_directory_does_not_block_the_pin() {
+        let mut f = machine();
+        let out = pin_project_folder_in(&mut f, "srv", "/home/runner/app", None, true).unwrap();
+        let PinOutcome::Pinned(id) = out else { panic!("expected a new folder, got {out:?}") };
+        let folders = folders_under(&f, "srv");
+        assert_eq!(folders.len(), 1);
+        assert_eq!(folders[0].id, id);
+        assert_eq!(folders[0].name, "app");
+        // Its first screen is active.
+        let active = f.active_workspace_id.clone().unwrap();
+        let screen = f.workspaces.iter().find(|w| w.id == active).unwrap();
+        assert_eq!(screen.parent_id.as_deref(), Some(id.as_str()));
+    }
+
+    #[test]
+    fn the_new_folder_is_revealed_under_a_collapsed_machine_and_group() {
+        let mut f = machine();
+        let PinOutcome::Pinned(id) =
+            pin_project_folder_in(&mut f, "srv", "/home/runner/app", None, false).unwrap()
+        else {
+            panic!("expected a new folder")
+        };
+        let get = |id: &str| f.workspaces.iter().find(|w| w.id == id).unwrap();
+        assert!(!get("srv").is_collapsed, "the machine was expanded");
+        assert!(!get(&id).is_collapsed);
+        assert!(!f.groups[0].is_collapsed, "the machine's group was expanded");
+    }
+
+    #[test]
+    fn pinning_the_same_folder_again_reveals_it_instead_of_duplicating() {
+        let mut f = machine();
+        let PinOutcome::Pinned(id) =
+            pin_project_folder_in(&mut f, "srv", "/home/runner/app", None, true).unwrap()
+        else {
+            panic!("expected a new folder")
+        };
+        let first_screen = f.active_workspace_id.clone();
+        // The user collapses everything and switches away, then pins again
+        // with a trailing slash.
+        for w in f.workspaces.iter_mut() {
+            w.is_collapsed = w.id == "srv" || w.id == id;
+        }
+        f.groups[0].is_collapsed = true;
+        f.active_workspace_id = Some("sh".into());
+        let n = f.workspaces.len();
+        let out = pin_project_folder_in(&mut f, "srv", "/home/runner/app/", None, true).unwrap();
+        assert_eq!(out, PinOutcome::AlreadyPinned(id.clone()));
+        assert_eq!(f.workspaces.len(), n, "no duplicate row");
+        assert_eq!(f.active_workspace_id, first_screen, "its screen is activated");
+        assert!(f.workspaces.iter().all(|w| !w.is_collapsed));
+        assert!(!f.groups[0].is_collapsed);
+    }
+
+    #[test]
+    fn folder_path_identity() {
+        assert!(same_folder_path("/srv/app", "/srv/app/"));
+        assert!(!same_folder_path("/srv/App", "/srv/app"), "POSIX stays case-sensitive");
+        assert!(same_folder_path(r"C:\Users\Me\Proj", "c:/users/me/proj/"));
+        assert!(same_folder_path(r"C:\", "c:"));
+        assert!(same_folder_path("/", "/"));
+        assert!(!same_folder_path("/srv/app", "/srv/app2"));
     }
 }
 
