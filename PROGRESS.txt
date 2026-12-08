@@ -8170,3 +8170,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Root cause: bufferIsVisualOrder used claudeActive alone; the hook signal fires on SSH, so remote (logical) Claude text was reversed on copy. Servers with hooks pasted reversed, without hooks correct.
   Files: app/src/copyBidi.ts (+sourceWritesVisual, test), app/src/terminalInstance.ts, docs/vault/frontend-lib.md
   Result: compiles-untested until CI + live copy on a remote server.
+
+[2026-12-08] Activity panel: Notifications + Queue + Active sessions as tabs of one panel
+  Why: Yossi on d9c9a9f6 asked to unify the three surfaces ("at most add tabs there").
+  What: one header button "Activity" (badge = unread notifications + agents waiting/stuck + summaries in flight; red while an agent waits). New panel id `activity` (panels.ts; `notifications`/`queue` panel ids gone) with ActivityPanel.tsx tab strip; last tab persisted in localStorage `ymux.activity.tab`. QueuePanel -> QueueBody. SessionsOverviewWindow stays mounted in App and portals into the Sessions tab host, so PR #129's "nothing lost on close" holds across tab and surface changes; right-click "Active sessions..." opens the panel fullscreen on that header. Ctrl+Shift+Q opens/toggles the Queue tab; palette gains notifications.open + sessions.open.
+  Files: app/src/ActivityPanel.tsx (new), App.tsx, App.css, QueuePanel.tsx, SessionsOverviewWindow.tsx, panels.ts, i18n/{en,he,ar,ru}.json; docs/BRIEF.md, vault frontend-shell/frontend-panes + lock.
+  Result: compiles-untested until CI + a live run.
