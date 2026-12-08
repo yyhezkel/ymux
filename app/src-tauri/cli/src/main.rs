@@ -8,6 +8,7 @@
 //   when the binary runs on a remote SSH server tunneled back to a local listener.
 // - If a Linux build can't find `YMUX_SOCKET_ADDR`, it errors with exit code 2.
 
+mod agent_role;
 mod hooks;
 mod port_watch;
 mod session_meta;
@@ -2952,6 +2953,34 @@ async fn real_main() -> ExitCode {
                     }
                 }
                 return ExitCode::SUCCESS;
+            }
+
+            // A child Claude (`claude -p` run inside the pane, or a split-pane
+            // agent-team teammate) inherits YMUX_PANE_ID but is NOT the pane's
+            // session. Its lifecycle hooks used to replace the pane's brief,
+            // light and recorded session, and its SessionStart got the pane's
+            // context + brief protocol injected. Silent-ack them here, before
+            // session-meta and the feed. PreToolUse is left alone: a child's
+            // tool call still needs a real decision, and it is the hot path.
+            // See agent_role.rs and docs/AGENT-CHILDREN.md section 3.1.
+            if matches!(
+                subcommand.as_str(),
+                "session-start"
+                    | "user-prompt-submit"
+                    | "stop"
+                    | "stop-failure"
+                    | "session-end"
+                    | "notification"
+            ) {
+                let role = agent_role::detect();
+                if role != agent_role::AgentRole::Main {
+                    // Rule #1: ids and the role only.
+                    hook_dlog(&format!(
+                        "{subcommand} ignored role={} pane={pane_id_log} session={session_id_log}",
+                        role.as_str()
+                    ));
+                    return ExitCode::SUCCESS;
+                }
             }
 
             // Phase setup-hooks-fix v3.5: honor Claude Code's `permission_mode`.

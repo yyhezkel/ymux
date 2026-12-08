@@ -2,6 +2,7 @@
 vault: cli
 covers:
   - app/src-tauri/cli/src/main.rs
+  - app/src-tauri/cli/src/agent_role.rs
   - app/src-tauri/cli/src/hooks.rs
   - app/src-tauri/cli/src/port_watch.rs
   - app/src-tauri/cli/src/session_meta.rs
@@ -36,6 +37,24 @@ reaches an already-running process**, which is the whole reason sticky ports exi
 `claude-hook` exits 0 right after it reads stdin when `YMUX_HEADLESS` is set. ymux sets it on its own
 one-shot `claude -p` calls, which have no pane of their own. A plain `claude` started by hand on the same
 host does not set it, so `last.env` still lends that run a pane.
+
+**Child agents are dropped right after the env gate (`agent_role.rs`).** A `claude -p` that runs
+inside a pane, and a split-pane agent-team teammate, inherit `YMUX_PANE_ID` but are not the pane's
+session. For `session-start`, `user-prompt-submit`, `stop`, `stop-failure`, `session-end` and
+`notification`, `agent_role::detect()` walks the process tree from the hook's parent up. On Linux it
+reads `/proc/<pid>/{cmdline,stat}`. On other unixes it runs one `ps -A -o pid=,ppid=,args=`. On
+Windows it does not walk at all and answers `Main`.
+- The first Claude within 4 levels is the sender. `is_claude` looks only at argv[0..2]: basename
+  `claude`/`claude.exe`, `/claude/versions/`, or `@anthropic-ai/claude-code`.
+- A sender whose argv has `--agent-id` is a `Teammate`.
+- A second Claude further up makes the sender a `Child`.
+- Anything else, including a failed read, is `Main`.
+
+A non-`Main` sender is logged as `ignored role=…` and silent-acked, before session-meta and the
+feed. So it touches no brief, no light, no recorded session, and gets no `context.inject`.
+`pre-tool-use` is not classified: it is the hot path, and a child's tool call still needs a real
+decision. A `claude -p` typed into the pane's own shell has no Claude above it, so it still counts
+as `Main`. See `docs/AGENT-CHILDREN.md`.
 
 **Reply deadline (`reply_deadline`, main.rs).** `rpc_via` waits for the reply line under a
 `tokio::time::timeout`: 300 s (`RPC_REPLY_FLOOR_SECS`), or the wait the request carries

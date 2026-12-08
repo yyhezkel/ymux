@@ -8186,3 +8186,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Why: after #127 Yossi's 7-column tmux table still had drifting bars, reversed multi-word cells, shifted ✅ rows and a stray mark past the last column. Root causes: inline-block spans (atomic to bidi) + V6 width table counting ✅ as 1.
   Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
   Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.
+
+[2026-12-08] Y-2693: child Claude sessions no longer clobber the pane's brief/light/session (AGENT-CHILDREN phase 1)
+  Task: a `claude -p` run inside a pane and a split-pane agent-team teammate inherit YMUX_PANE_ID; their Stop replaced the pane's brief, folded the light, and re-recorded the pane's session; their SessionStart got the pane's context + brief protocol.
+  Fix: CLI-only. New cli/src/agent_role.rs classifies the hook's sender from the process tree (Linux /proc, other unix one `ps`, Windows not walked -> Main): first claude within 4 levels = sender; `--agent-id` in its argv = teammate; another claude above = child. Non-main lifecycle hooks (session-start, user-prompt-submit, stop, stop-failure, session-end, notification) are silent-acked after the env gate. pre-tool-use untouched. Desktop owner-session latch from the design was dropped: it cannot tell a child from a new session after a crash without Y-2557.
+  Files: app/src-tauri/cli/src/agent_role.rs (new, 8 tests), cli/src/main.rs, docs/vault/cli.md + lock, PROGRESS.txt
+  Result: compiles-untested until CI; live check needs the new CLI on s5 (claude -p from the agent's Bash in a ymux pane -> brief unchanged).
