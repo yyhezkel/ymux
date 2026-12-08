@@ -57,6 +57,8 @@ export interface ShortcutsSettings {
   open_diff: string;
   // Orca idea #6: the jump palette over live sessions.
   jump_palette: string;
+  // Focus the workspaces sidebar search box.
+  focus_sidebar_search: string;
   copy_on_select_with_ctrl_c: boolean;
 }
 
@@ -94,6 +96,7 @@ export const DEFAULT_SHORTCUTS: ShortcutsSettings = {
   toggle_context_rail: "Ctrl+Shift+K",
   open_diff: "Ctrl+Shift+G",
   jump_palette: "Ctrl+Shift+O",
+  focus_sidebar_search: "Ctrl+Shift+F",
   copy_on_select_with_ctrl_c: true,
 };
 
@@ -138,6 +141,7 @@ export const SHORTCUT_GROUPS: { key: string; ids: ShortcutActionId[] }[] = [
       "jump_palette",
       "toggle_sidebar",
       "toggle_sidebar_soft",
+      "focus_sidebar_search",
       "summarize_claude",
       "toggle_queue",
       "show_briefing",

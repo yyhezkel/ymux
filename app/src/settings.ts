@@ -274,7 +274,13 @@ export interface BriefSettings {
   inject_context: boolean;
   // SessionStart `[ymux-brief]` instructions — ON by default.
   inject_protocol: boolean;
+  // The language the agent writes brief values in: "auto" (default, no
+  // instruction), "he" or "en". Keys and status words stay ASCII.
+  values_lang: BriefValuesLang;
 }
+
+export type BriefValuesLang = "auto" | "he" | "en";
+export const BRIEF_VALUES_LANGS: readonly BriefValuesLang[] = ["auto", "he", "en"];
 
 export const DEFAULT_BRIEF_SETTINGS: BriefSettings = {
   entry_card_on_return: false,
@@ -283,6 +289,7 @@ export const DEFAULT_BRIEF_SETTINGS: BriefSettings = {
   idle_minutes: 15,
   inject_context: true,
   inject_protocol: true,
+  values_lang: "auto",
 };
 
 // Settings the ymux-server daemon reads from the browser's settings document

@@ -85,6 +85,14 @@ pub(crate) struct SessionContext {
     pub(crate) first_prompt: Option<String>,
     #[serde(default)]
     pub(crate) first_prompt_ms: Option<u64>,
+    /// The user's latest prompt (≤ `FIRST_PROMPT_MAX_CHARS`), overwritten
+    /// on every `UserPromptSubmit`. The Context Rail's top section shows it
+    /// ("what I sent"); `AppState.briefs.last_prompt` is clipped to 160 and
+    /// in memory only, so it cannot be expanded or survive a restart.
+    #[serde(default)]
+    pub(crate) last_prompt: Option<String>,
+    #[serde(default)]
+    pub(crate) last_prompt_ms: Option<u64>,
     /// Phase 105: the session's goal / finish criterion from the brief's
     /// sticky `goal` / `done` keys — last non-empty value wins, so a brief
     /// that omits them (the normal case) keeps what an earlier one said.
@@ -150,6 +158,7 @@ impl SessionContext {
             .map(|e| e.ts_ms)
             .unwrap_or(0)
             .max(self.first_prompt_ms.unwrap_or(0))
+            .max(self.last_prompt_ms.unwrap_or(0))
     }
 
     /// Where the session lives now. `None` never erases a known value.
@@ -179,6 +188,18 @@ impl SessionContext {
         }
         self.first_prompt = Some(p);
         self.first_prompt_ms = Some(now);
+        true
+    }
+
+    /// Record the latest prompt — every prompt, unlike the first. Returns
+    /// whether it was set (a blank prompt is ignored).
+    pub(crate) fn set_last_prompt(&mut self, prompt: &str, now: u64) -> bool {
+        let p = clip_chars(prompt, FIRST_PROMPT_MAX_CHARS);
+        if p.trim().is_empty() {
+            return false;
+        }
+        self.last_prompt = Some(p);
+        self.last_prompt_ms = Some(now);
         true
     }
 
@@ -436,9 +457,12 @@ pub(crate) fn on_hook(state: &AppState, app: &AppHandle, origin: HookOrigin<'_>,
     let res = state.context.mutate_at(&dir, sid, |c| {
         let moved = c.touch(origin.ws_id, origin.pane_id, origin.cwd);
         match ev {
-            // Every prompt arrives here; only the first one (or a pane
-            // move) is worth a write.
-            HookEvent::Prompt(p) => c.set_first_prompt(p, now) || moved,
+            // Every prompt is a write: the first one is kept forever, the
+            // latest one feeds the rail's "what I sent" section.
+            HookEvent::Prompt(p) => {
+                let first = c.set_first_prompt(p, now);
+                c.set_last_prompt(p, now) || first || moved
+            }
             HookEvent::Stop(b) => {
                 c.append_turn(b, now);
                 true
@@ -655,16 +679,41 @@ pub(crate) fn build_injection(
 /// copy-paste snippet (`BRIEF_SNIPPET`), so the two cannot drift.
 const BRIEF_PROTOCOL: &str = include_str!("../../src/brief-protocol.txt");
 
-/// Append the fixed protocol block to the context. The block is outside
-/// `INJECT_MAX_BYTES` so it never crowds out the deltas, and it is the whole
-/// answer when the context is empty (`clear`, an empty `startup`).
-fn with_protocol(context: String, protocol_on: bool) -> String {
+/// The extra protocol line for Settings → General → Briefing → *Brief
+/// language* (`settings.brief.values_lang`). `auto` (the default) and any
+/// unknown value add nothing, so the agent keeps the conversation's
+/// language. Keys and the `status` words must stay ASCII: the parser
+/// matches them literally, while values may be in any script.
+pub(crate) fn lang_rule(lang: &str) -> Option<&'static str> {
+    match lang {
+        "he" => Some(
+            "Language: write every brief VALUE in Hebrew. Keep the keys and the \
+             status words (working, waiting-for-you, stuck, done) in English, \
+             exactly as shown.",
+        ),
+        "en" => Some(
+            "Language: write every brief VALUE in English, even when the \
+             conversation is in another language. Keep the keys and the status \
+             words (working, waiting-for-you, stuck, done) exactly as shown.",
+        ),
+        _ => None,
+    }
+}
+
+/// Append the fixed protocol block (plus the language rule, if any) to the
+/// context. The block is outside `INJECT_MAX_BYTES` so it never crowds out
+/// the deltas, and it is the whole answer when the context is empty
+/// (`clear`, an empty `startup`).
+fn with_protocol(context: String, protocol_on: bool, lang: &str) -> String {
     if !protocol_on {
         return context;
     }
-    let protocol = BRIEF_PROTOCOL.trim_end();
+    let protocol = match lang_rule(lang) {
+        Some(rule) => format!("{}\n{rule}", BRIEF_PROTOCOL.trim_end()),
+        None => BRIEF_PROTOCOL.trim_end().to_string(),
+    };
     if context.is_empty() {
-        protocol.to_string()
+        protocol
     } else {
         format!("{context}\n\n{protocol}")
     }
@@ -680,16 +729,20 @@ pub(crate) fn injection_for_hook(
     session_id: Option<&str>,
     source: &str,
 ) -> String {
-    let (context_on, protocol_on) = {
+    let (context_on, protocol_on, lang) = {
         let settings = lock(&state.settings);
-        (settings.brief.inject_context, settings.brief.inject_protocol)
+        (
+            settings.brief.inject_context,
+            settings.brief.inject_protocol,
+            settings.brief.values_lang.clone(),
+        )
     };
     let context = if context_on {
         context_for_hook(state, pane_id, session_id, source)
     } else {
         String::new()
     };
-    let text = with_protocol(context, protocol_on);
+    let text = with_protocol(context, protocol_on, &lang);
     log_debug(
         "CONTEXT",
         &format!(
@@ -979,7 +1032,7 @@ mod tests {
     #[test]
     fn protocol_is_the_whole_answer_when_the_context_is_empty() {
         for source in ["startup", "resume", "clear", "compact"] {
-            let out = with_protocol(build_injection(source, None, None, &[]), true);
+            let out = with_protocol(build_injection(source, None, None, &[]), true, "auto");
             assert_eq!(out, BRIEF_PROTOCOL.trim_end(), "source {source}");
         }
     }
@@ -989,7 +1042,7 @@ mod tests {
         let mut c = SessionContext::new("s1");
         c.set_first_prompt(&"ש".repeat(2000), 1);
         let context = build_injection("compact", Some(&c), None, &[]);
-        let out = with_protocol(context.clone(), true);
+        let out = with_protocol(context.clone(), true, "auto");
         assert!(out.starts_with(&format!("{context}\n\n")), "context comes first");
         assert!(out.ends_with(BRIEF_PROTOCOL.trim_end()), "the block is not clipped");
         assert!(out.len() > INJECT_MAX_BYTES, "the block is not counted: {}", out.len());
@@ -997,8 +1050,36 @@ mod tests {
 
     #[test]
     fn protocol_off_leaves_the_context_unchanged() {
-        assert_eq!(with_protocol(String::new(), false), "");
-        assert_eq!(with_protocol("[ymux-context]\nGoal: x".into(), false), "[ymux-context]\nGoal: x");
+        assert_eq!(with_protocol(String::new(), false, "he"), "");
+        assert_eq!(with_protocol("[ymux-context]\nGoal: x".into(), false, "auto"), "[ymux-context]\nGoal: x");
+    }
+
+    #[test]
+    fn brief_language_adds_one_rule_after_the_block() {
+        let base = BRIEF_PROTOCOL.trim_end();
+        assert_eq!(with_protocol(String::new(), true, "auto"), base, "auto adds nothing");
+        assert_eq!(with_protocol(String::new(), true, "xx"), base, "unknown adds nothing");
+        for lang in ["he", "en"] {
+            let out = with_protocol(String::new(), true, lang);
+            let rule = lang_rule(lang).expect("rule");
+            assert_eq!(out, format!("{base}\n{rule}"), "{lang}");
+            assert!(rule.contains("waiting-for-you"), "{lang}: status words named");
+        }
+        assert!(lang_rule("he").is_some_and(|r| r.contains("Hebrew")));
+    }
+
+    #[test]
+    fn last_prompt_follows_every_prompt_first_stays() {
+        let mut c = SessionContext::new("s1");
+        assert!(!c.set_last_prompt("  ", 1), "blank is ignored");
+        c.set_first_prompt("one", 1);
+        assert!(c.set_last_prompt("one", 1));
+        c.set_first_prompt("two", 5);
+        assert!(c.set_last_prompt("two", 5));
+        assert_eq!(c.first_prompt.as_deref(), Some("one"));
+        assert_eq!(c.last_prompt.as_deref(), Some("two"));
+        assert_eq!(c.last_prompt_ms, Some(5));
+        assert_eq!(c.last_activity_ms(), 5, "a prompt counts as activity");
     }
 
     #[test]

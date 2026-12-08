@@ -13,6 +13,7 @@ One record per **Claude Code session id** (`payload.session_id` on every hook):
 ```
 SessionContext { session_id, ws_id, pane_id, cwd,
                  first_prompt (≤ 2000 chars), first_prompt_ms,
+                 last_prompt (≤ 2000 chars)?, last_prompt_ms?,
                  goal?, done_when?,
                  log: [LogEntry] (≤ 200, oldest dropped first), version }
 LogEntry       { ts_ms, kind: turn | closed, status,
@@ -22,6 +23,11 @@ LogEntry       { ts_ms, kind: turn | closed, status,
 - **First prompt.** Set from `UserPromptSubmit`'s `prompt`, **only while it is
   empty**. Later prompts never overwrite it. An app restart mid-session leaves it
   empty until the next new session.
+- **Last prompt.** Every `UserPromptSubmit` overwrites `last_prompt` /
+  `last_prompt_ms` (added 2026-12-08 for the rail's "What you sent"). So every
+  prompt is now a write. A record from before the change has no `last_prompt`.
+  Neither does the Go daemon's store. The rail then falls back to the Queue's
+  in-memory copy (clipped to 160), and after that to the first prompt.
 - **The log.** Every `Stop` appends one `turn` line built from the parsed
   `[ymux-brief]`. With no brief, the degraded brief is used (status `done`, delta =
   first line of the message, `degraded: true`). `SessionEnd` appends a `closed`
@@ -80,40 +86,62 @@ focus changes the card. There is no list of the workspace's other sessions and
 no strip for other workspaces. Both were in the first cut and were removed at
 Yossi's call (DECISIONS 2026-10-05 follow-up).
 
+The rail shows the focused pane's **current session**: the session with the
+newest activity whose `pane_id` is the focused pane. It was redesigned on
+2026-12-08, when Yossi called the one-line card "not readable, not usable".
+**Nothing is clipped to one line.** Every value wraps and is its own bidi
+paragraph (`dir="auto"` plus `unicode-bidi: plaintext`). Every label sits on its
+own line above its value, so a Hebrew label never shares a line with an English
+value.
+
 Top to bottom:
 
-1. **The focused pane's current session:** the session with the newest activity
-   whose `pane_id` is the focused pane. The card is modeled on
-   tzafrir/human-in-the-loop's task card: short fields under fixed labels. The
-   layout is Yossi-approved:
+1. **What you sent** (scrolls with the body): the latest prompt
+   (`sentPrompt`: `last_prompt`, else the Queue's clipped copy, else the first
+   prompt) with its age. A prompt over 280 characters or 5 lines is clamped to 5
+   lines by CSS and gets "Show all". "▸ original prompt" opens the session's
+   first prompt when it differs. When only the Queue's clipped copy exists, a
+   hint says so.
+2. **Progress log (N)**: collapsed by default. It holds every ✔ delta and ✅
+   closed line except the newest turn's delta, which the card already shows
+   (`olderEntries`), newest first, with clock time. Degraded turns are dimmed.
+3. **Earlier sessions in this pane (N)**: a toggle that lists the pane's older
+   sessions, for example after a restarted `claude` or a `/clear`. Each one shows
+   its prompt block and its brief card inline. The toggle resets when focus moves
+   to another pane.
+4. **The brief card, anchored** at the bottom of the rail, outside the scroll
+   area (at most 62 % of the rail's height, scrolling on its own). It is built
+   from the latest `turn` line:
 
    ```
-   🎯 <goal: one imperative line>
-      Done when: <one line>
-
-   🟢 Now: <task of the latest turn>         4m   (live light + age of last update)
-   ➜ Next: <next>
-   ❓ Waiting on you: <ask> · <rec>               (only while the latest turn asked)
-
-   ✔ <delta one-liner>                      14:20
-   ✔ <delta one-liner>                      14:05
-   ✔ <delta one-liner>                      13:40
-      ▸ N more · ▸ original prompt
+   ● [status badge] [no brief]                         4m
+   <task, bold, wrapped>
+   ┃ WAITING FOR YOU                (waiting-for-you / stuck / an ask)
+   ┃ <ask, prominent>
+   ┃ RECOMMENDATION
+   ┃ <rec>
+   NEXT
+   <next>
+   WHAT CHANGED
+   <delta>
+   ───────────
+   🎯 GOAL           (sticky)
+   <goal>
+   DONE WHEN
+   <done_when>
    ```
 
-   - The goal falls back to the first line of the first prompt, clipped to 80
-     characters. With no `done`, the *Done when* line is omitted.
-   - Every other line is a one-liner of about 70 characters with an ellipsis.
-     The full text is in its tooltip.
    - The light is the pane's live traffic light (`AgentLight`). Without one, the
      latest turn's status icon is shown instead.
-   - The ✔ list shows the 3 latest deltas, with degraded turns dimmed, and a
-     ✅ line for a closed session.
-   - "▸ N more" expands the rest of the list. "▸ original prompt" shows the raw
-     first prompt.
-2. **Earlier sessions in this pane (N):** a collapsed toggle listing the pane's
-   older sessions, for example after a restarted `claude` or a `/clear`. It
-   resets whenever focus moves to another pane.
+   - The badge is the turn's status (`briefBadge`): Working, Waiting for you,
+     Stuck or Done. A closed session shows "Session closed".
+   - `needsYou` (waiting-for-you, stuck, or an `ask`, while the session is open)
+     gives the card an amber border and shows the ask + rec block.
+   - A degraded turn (no `[ymux-brief]`) gets a "no brief" tag.
+   - The goal is the sticky brief value only. It no longer falls back to the
+     first prompt, which now sits at the top.
+   - With no turn yet, the card says that a brief will appear after the first
+     turn.
 
 **Empty states.** Each is a one-line hint, never the whole workspace:
 - No focused pane: "focus a pane".

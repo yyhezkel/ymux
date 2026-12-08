@@ -8121,6 +8121,46 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Files: app/src/SessionsOverviewWindow.tsx, app/src/App.tsx, app/src/App.css, app/src/types.ts, docs/vault/frontend-{panes,shell}.md
   Result: client-side toggle (This folder / Whole server) + N of M count; machine headers unchanged. Compiles-untested until CI + live run.
 
+[2026-12-07] FOLLOWUPS/BACKLOG triage + move to ymux-hub
+  Task: checked all 105 open FOLLOWUPS lines and the 2 open BACKLOG lines against main 91411269 (4 read-only agents, code + PROGRESS + archive + git log).
+  Result: 29 handled in code or gone -> FOLLOWUPS-ARCHIVE.md "Archived 2026-12-07", each with its closing note (none re-run live). 43 still valid in code, 28 live-test only, 5 dormant/by design, 2 backlog still wanted: all 78 imported to ymux-hub project ymux as Y-2553..Y-2630 (list followups/backlog, status backlog, body = full line + triage verdict, external_ref = ymux-ledger:<sha256(line)[:16]> so a re-import dedupes). Local lines tagged [hub Y-n]; both files say the hub is the source of truth.
+  Files: FOLLOWUPS.md, FOLLOWUPS-ARCHIVE.md, BACKLOG.md.
+  Top open: SshClient::new_anonymous accept_unknown overwrites known_hosts (Y-2567); phone `auto` allows everything (Y-2568); ymux-policy substring matching (Y-2627); debug.log.1 on Windows (Y-2564); setup-hooks prune vs newer spec (Y-2553).
+
+[2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
+- Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
+
+[2026-12-08] Active sessions dialog keeps its state + header button
+  Task: Yossi (fresh build of 7e78292e): closing "Active sessions" and reopening it showed nothing, so a summary of all sessions he had just generated was lost; asked for a button like Notifications.
+  Change: the dialog no longer wipes on close (only `sessionsOpen` toggles; list, selection, scope and a running summarize survive). Summaries persist per machine in localStorage (`sessionsOverviewStore.ts`, `ymux.sessions-overview.<root id>`, 7-day TTL, pruned to live sessions; age shown next to "read from screen"). A run finishes in the background and lands in its machine's store. New "Sessions" header button next to the Queue/bell, badge = sessions still being summarized; i18n en/he/ar/ru.
+  Files: app/src/SessionsOverviewWindow.tsx, app/src/sessionsOverviewStore.ts (+ .test.ts), app/src/App.tsx, app/src/i18n/*.json, docs/vault/frontend-panes.md, docs/vault/frontend-shell.md, docs/vault/.vault-lock.json.
+  Result: compiles-untested until CI; not run live.
+
+[2026-12-08] Reverted the folder filter boxes (f1a1ad08)
+  The "search a project folder" feedback meant the workspaces sidebar, not DirPicker or the Active sessions dialog; a separate session handles it. PR #129 is back to the Active sessions persistence + header button only.
+
+[2026-12-08] Workspaces sidebar: search box + Ctrl+Shift+F to focus it
+  Task: Yossi had to scroll the sidebar to find a project folder. Added a filter box under the sidebar header (full mode).
+  Result: case-insensitive substring over name / card title / cwd; ancestors of a match and descendants of a matching folder stay; collapsed headers/groups open while a query is set; Esc clears, second Esc blurs; composes with the live-only toggle; not persisted. New shortcut `focus_sidebar_search` (Ctrl+Shift+F, general group, rebindable) widens an icons rail first. i18n en/he/ar/ru.
+  Files: app/src/Sidebar.tsx, app/src/App.tsx, app/src/sidebar.css, app/src/shortcuts.ts, app/src/bindings/Shortcuts.ts, app/src-tauri/src/settings.rs, app/src/i18n/*.json, docs/vault/frontend-{shell,lib}.md, docs/vault/backend-wizards.md, .vault-lock.json.
+  Compiles-untested until CI + live run.
+
+[2026-12-08] fix(pin-folder): pinned project folder invisible + "already pinned" on retry
+  Root cause: workspace_pin_project_folder's duplicate check matched ANY child of the parent with that cwd
+  (session rows / `shell` screens are cards, not folders), while the sidebar draws a folder only for a header
+  row (is_folder || is_project_root). Also a pin under a collapsed machine/group landed out of sight.
+  Fix: pin_project_folder_in (pure) + pinned_folder_under (header rows only, same_folder_path: trailing sep,
+  Windows case/sep-insensitive) + reveal_workspace (expand row, ancestors, root's group). Re-pinning an existing
+  folder now reveals + activates it (toast pf.pinned.already) instead of erroring.
+  Files: app/src-tauri/src/lib.rs (+pin_folder_tests), app/src/App.tsx, i18n x4, vault backend-core/frontend-shell.
+  Result: compiles-untested pending CI.
+
+[2026-12-08] Context Rail redesign + brief language setting
+  Task: Yossi on main 7e78292e called the rail "not readable, not usable" (one-line, clipped, mixed RTL/LTR rows). Redesigned: "What you sent" on top (latest prompt, wrapped, Show all, original prompt one toggle away), collapsible progress log, brief card ANCHORED at the bottom (status badge, prominent waiting-for-you ask + rec, next, what changed, sticky goal / done when). Labels above values, every value its own bidi paragraph. New setting Settings > General > Briefing > Brief language (settings.brief.values_lang auto|he|en): context.inject adds one line after the protocol block telling the agent the VALUE language, keys/status stay ASCII.
+  Backend: SessionContext gains last_prompt / last_prompt_ms (every prompt is now a write). Transport unchanged: the printed [ymux-brief] block stays; CLI-call vs LLM-summary logged as Open in DECISIONS 2026-12-08.
+  Files: app/src/ContextRail.tsx, contextModel.ts(+test), App.css, SettingsModal.tsx, settings.ts, bindings/BriefOptions.ts (hand-edited ts-rs shape), i18n/{en,he,ar,ru}.json, src-tauri/src/context_store.rs, settings.rs; docs CONTEXT.md, BRIEF.md, DECISIONS.md, vault backend-rpc/backend-wizards/frontend-shell/frontend-flows/frontend-lib.
+  Result: compiles-untested until CI + a live run. Note: one local `node --test src/contextModel.test.ts` ran by mistake (Rule #17); it failed on an escaping bug that was then fixed. CI is the real check.
+
 [2026-12-07] RTL: table/box blocks with Hebrew stay LTR in auto_per_line
   Why: under rtl, Claude box tables mirrored their borders and the column bars drifted per row (screenshot 2026-12-06). Option 1 chosen by Yossi.
   Files: app/src/textDirection.ts, textDirection.test.ts, docs/DECISIONS.md, docs/RTL-TEST.md, docs/vault/frontend-lib.md

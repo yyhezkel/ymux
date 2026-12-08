@@ -7,6 +7,11 @@ import { IconClose, IconFolder, IconRefresh, IconTerminal } from "./icons";
 import { pathKey } from "./diffModel";
 import { createLogger } from "./logger";
 import { overviewVerdict, type OverviewVerdict, type QueueRow, type QueueStatus } from "./queueModel";
+import {
+  loadHostSummaries,
+  saveHostSummaries,
+  type HostSummaries,
+} from "./sessionsOverviewStore";
 
 const log = createLogger("SESSIONS");
 
@@ -19,10 +24,14 @@ const log = createLogger("SESSIONS");
 // chunk is a real `claude -p` over captured screens and a machine holds many
 // sessions the user does not care about, so selection is the cost control.
 // The list renders instantly from multiplexer metadata; the user ticks rows
-// (or a whole directory group) and presses "Summarize selected". The choice
-// is per open (v1); persisting it per host is a BACKLOG item. A request
-// counter drops a late answer after a refresh so a stale summary never lands
-// on a fresh row.
+// (or a whole directory group) and presses "Summarize selected".
+//
+// 2026-12-08: closing the dialog no longer throws anything away. The
+// component stays mounted (only its <Show> toggles), so the list, the
+// selection and a running summarize survive a close; the summaries
+// themselves are stored per machine (`sessionsOverviewStore.ts`) and survive
+// a restart. A run keeps going while the dialog is closed and lands in the
+// store of the machine it was started on, whichever one is open by then.
 //
 // BRIEF: a row whose session is mounted on a pane with a current Queue state
 // shows that state, free and at once, and cannot be ticked (`overviewVerdict`).
@@ -31,6 +40,10 @@ const log = createLogger("SESSIONS");
 //
 // Rule #1: summaries are derived from screen content. They are rendered,
 // never logged — `log.*` here only ever sees counts and error kinds.
+
+/** Sessions whose summary is being generated right now. The run continues
+ *  while the dialog is closed; App's header button badge reads this. */
+export const [overviewInFlight, setOverviewInFlight] = createSignal(0);
 
 /** Backend cap is 25 per call; 10 keeps the first summaries arriving sooner. */
 const SUMMARY_CHUNK = 10;
@@ -51,6 +64,9 @@ interface Props {
   open: boolean;
   workspaceId?: string;
   workspaceName?: string;
+  /** Root (machine) workspace of `workspaceId`: the key summaries are kept
+   *  under, shared by every header on that machine. */
+  hostId?: string;
   /** App's allPaneAgentRows(), the same rows the Queue reads. */
   paneRows: QueueRow[];
   /** Windows local workspace: zellij, which refuses rename (docs/ZELLIJ.md §1). */
@@ -105,7 +121,10 @@ export function SessionsOverviewWindow(p: Props) {
   const [rows, setRows] = createSignal<TmuxSessionInfo[]>([]);
   const [loading, setLoading] = createSignal(false);
   const [listError, setListError] = createSignal<string | null>(null);
-  const [summaries, setSummaries] = createSignal<Record<string, SessionSummary>>({});
+  // The open machine's stored summaries (name → summary + when it landed).
+  const [summaries, setSummaries] = createSignal<HostSummaries>({});
+  // Which machine the running summarize belongs to (spinners show only there).
+  const [runHost, setRunHost] = createSignal<string | null>(null);
   const [summarizing, setSummarizing] = createSignal(false);
   const [summaryError, setSummaryError] = createSignal<string | null>(null);
   // Row-level UI state, keyed by session name.
@@ -140,47 +159,52 @@ export function SessionsOverviewWindow(p: Props) {
     const v = verdicts().get(s.name);
     return v?.source === "queue" ? v : null;
   };
-  let reqId = 0;
+  let listReq = 0;
   let disarmTimer: ReturnType<typeof setTimeout> | undefined;
 
   const errText = (e: unknown): string => (typeof e === "string" ? e : String(e));
 
-  const summarize = async (names: string[], id: number) => {
+  // Results are keyed by machine + session name, so a run started here keeps
+  // going after a close or a switch to another machine and still lands in
+  // the right store. One run at a time, across machines.
+  const summarize = async (names: string[], wsId: string, host: string) => {
     if (names.length === 0) return;
     setSummarizing(true);
     setSummaryError(null);
+    setRunHost(host);
     setInFlight(new Set(names));
+    setOverviewInFlight(names.length);
     try {
       for (let i = 0; i < names.length; i += SUMMARY_CHUNK) {
         const chunk = names.slice(i, i + SUMMARY_CHUNK);
         const out = await backend.call<SessionSummary[]>("sessions_overview_summarize", {
-          workspaceId: p.workspaceId,
+          workspaceId: wsId,
           names: chunk,
           lang: currentLanguage(),
         });
-        if (id !== reqId) return; // a refresh superseded this run
-        setSummaries((prev) => {
-          const next = { ...prev };
-          for (const s of out) next[s.name] = s;
-          return next;
-        });
+        const at = Date.now();
+        const stored = { ...loadHostSummaries(host) };
+        for (const s of out) stored[s.name] = { summary: s, at };
+        saveHostSummaries(host, stored);
+        if (p.hostId === host) setSummaries(stored);
         setInFlight((prev) => {
           const next = new Set(prev);
           for (const n of chunk) next.delete(n);
           return next;
         });
+        setOverviewInFlight(inFlight().size);
       }
     } catch (e) {
-      if (id !== reqId) return;
       log.warn("sessions_overview_summarize failed", e);
       setSummaryError(errText(e));
     } finally {
-      if (id === reqId) {
-        setSummarizing(false);
-        setInFlight(new Set<string>());
-      }
+      setSummarizing(false);
+      setRunHost(null);
+      setInFlight(new Set<string>());
+      setOverviewInFlight(0);
     }
   };
+  const isInFlight = (name: string) => runHost() === p.hostId && inFlight().has(name);
 
   // Only rows that can be captured (an EXITED zellij session has no running
   // server to read from) and that have no free summary already.
@@ -211,22 +235,20 @@ export function SessionsOverviewWindow(p: Props) {
   const selectedNames = () => selectableNames().filter((n) => selected().has(n));
   const summarizeSelected = () => {
     const names = selectedNames();
-    if (names.length === 0 || summarizing()) return;
-    const id = ++reqId;
-    void summarize(names, id);
+    const wsId = p.workspaceId;
+    const host = p.hostId;
+    if (names.length === 0 || summarizing() || !wsId || !host) return;
+    void summarize(names, wsId, host);
   };
 
   const load = async () => {
     const wsId = p.workspaceId;
     if (!wsId) return;
-    const id = ++reqId;
+    const id = ++listReq;
     setLoading(true);
     setListError(null);
-    setSummaries({});
     setKillArmed(null);
     setRenaming(null);
-    setInFlight(new Set<string>());
-    setSummarizing(false);
     try {
       const listOnce = () =>
         backend.call<TmuxSessionInfo[]>("pane_list_tmux_sessions", {
@@ -242,43 +264,66 @@ export function SessionsOverviewWindow(p: Props) {
       // make `workspace_ensure_connected` a no-op.
       if (list.length === 0) {
         await backend.call("workspace_ensure_connected", { workspaceId: wsId });
-        if (id !== reqId) return;
+        if (id !== listReq) return;
         list = await listOnce();
       }
-      if (id !== reqId) return;
+      if (id !== listReq) return;
       // Open on the folder only when it has something to show — otherwise
       // the user gets an empty list and must find the toggle (PaneView rule).
       setScope(p.scopePath && list.some(inFolder) ? "folder" : "server");
       setRows(list);
       log.info(`listed ${list.length} sessions`);
-      // Keep a selection only for rows that still exist; nothing is summarized
-      // until the user asks.
+      // Keep a selection and a summary only for rows that still exist; nothing
+      // is summarized until the user asks.
       const live = new Set(list.map((s) => s.name));
       setSelected((prev) => new Set([...prev].filter((n) => live.has(n))));
+      const host = p.hostId;
+      if (host) {
+        const stored = loadHostSummaries(host);
+        const kept: HostSummaries = {};
+        for (const [n, v] of Object.entries(stored)) if (live.has(n)) kept[n] = v;
+        saveHostSummaries(host, kept);
+        setSummaries(kept);
+      }
     } catch (e) {
-      if (id !== reqId) return;
+      if (id !== listReq) return;
       log.error("pane_list_tmux_sessions failed", e);
       setListError(errText(e));
       setRows([]);
     } finally {
-      if (id === reqId) setLoading(false);
+      if (id === listReq) setLoading(false);
     }
   };
 
   const retrySummaries = () => summarizeSelected();
 
+  // Another machine: its own stored summaries, a fresh list and selection.
+  createEffect(
+    on(
+      () => p.hostId,
+      (host) => {
+        listReq++;
+        setRows([]);
+        setListError(null);
+        setSelected(new Set<string>());
+        setSummaries(host ? loadHostSummaries(host) : {});
+      },
+    ),
+  );
+
+  // Every open refreshes the list. A close only drops the transient row UI —
+  // rows, selection and summaries stay for the next open.
   createEffect(
     on(
       () => [p.open, p.workspaceId] as const,
       ([open, wsId]) => {
         if (open && wsId) void load();
         if (!open) {
-          reqId++; // drop anything still in flight
-          setRows([]);
-          setSummaries({});
-          setSelected(new Set<string>());
-          setInFlight(new Set<string>());
-          setSummarizing(false);
+          listReq++;
+          setLoading(false);
+          clearTimeout(disarmTimer);
+          setKillArmed(null);
+          setRenaming(null);
         }
       },
     ),
@@ -383,12 +428,12 @@ export function SessionsOverviewWindow(p: Props) {
   };
 
   const statusOf = (s: TmuxSessionInfo): SessionSummary["status"] | null =>
-    s.exited ? null : (summaries()[s.name]?.status ?? null);
+    s.exited ? null : (summaries()[s.name]?.summary.status ?? null);
 
   // A row without a free summary shows the LLM's, if it was asked for one.
   const summaryOf = (s: TmuxSessionInfo): { text: string; dim: boolean } => {
     const v = queueVerdict(s);
-    const llm = summaries()[s.name]?.summary;
+    const llm = summaries()[s.name]?.summary.summary;
     if (llm && (!v || v.summaryTickable)) return { text: llm, dim: false };
     const h = v?.happening;
     if (!h) return { text: "", dim: false };
@@ -596,7 +641,7 @@ export function SessionsOverviewWindow(p: Props) {
                                     when={statusOf(s)}
                                     fallback={
                                       <Show
-                                        when={inFlight().has(s.name)}
+                                        when={isInFlight(s.name)}
                                         fallback={<span class="sessions-dash">—</span>}
                                       >
                                         <span class="sessions-spinner" aria-hidden="true" />
@@ -608,7 +653,13 @@ export function SessionsOverviewWindow(p: Props) {
                                         <span class={`sessions-status ${st()}`}>
                                           {t(`sessions.status.${st()}`)}
                                         </span>
-                                        <span class="sessions-source">{t("sessions.status.fromScreen")}</span>
+                                        <span
+                                          class="sessions-source"
+                                          title={new Date(summaries()[s.name]?.at ?? 0).toLocaleString()}
+                                        >
+                                          {t("sessions.status.fromScreen")} ·{" "}
+                                          {fmtAge(Math.floor((summaries()[s.name]?.at ?? 0) / 1000))}
+                                        </span>
                                       </>
                                     )}
                                   </Show>
