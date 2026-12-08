@@ -8187,6 +8187,11 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
   Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.
 
+[2026-12-08] Context Rail: brief card pinned back to the bottom (follow-up to PR #133)
+  Task: Yossi's live test of main 86e189eb: Hebrew card + "What you sent" on top are good, but the card must sit in a fixed place at the BOTTOM of the rail. Restored .context-rail-foot (outside the scroll, max 62%), the progress log stays open by default in the body above it.
+  Files: app/src/ContextRail.tsx, app/src/App.css, docs/CONTEXT.md, docs/vault/frontend-shell.md + lock
+  Result: compiles-untested until CI + live look at the rail.
+
 [2026-12-08] Sidebar card "1" stuck after entering the session
   Root cause: the card count comes from paneNotified (hook/OSC notification on the pane), which only focusPane cleared (mousedown in the pane). Entering a session from the sidebar sets activePaneId through handleSetActive, so the mark stayed; and focus never marked the notification read, so the Activity badge's unread count stayed too.
   Fix: markPaneSeen(pid) on every activePaneId change (effect) and in focusPane: clears the mark + marks read the pane's (and the workspace-level) notifications (notifSeen.ts, pure, tested). The 2s auto-clear on the active pane marks read only when the window has focus.
