@@ -10,6 +10,7 @@ covers:
   - app/src/AgentLight.tsx
   - app/src/paneAgentState.ts
   - app/src/queueModel.ts
+  - app/src/notifSeen.ts
   - app/src/paneTitle.ts
   - app/src/windowPaneName.ts
   - app/src/cwdShort.ts
@@ -393,7 +394,7 @@ persist and would restart timers and re-fire guards (`rootIdOf`, `activeRootId` 
   root (`sessionDisplay(row)`, `cwd → owner_cwd`), else the root's `known_sessions`
   (`display`, `cwd`), else the row itself. Line-2 precedence, most urgent first: a blocking
   permission card → the text of an UNREAD notification (`notifications()` newest-first, by
-  pane then by workspace; it clears itself on focus) → gone → the agent's most urgent
+  pane then by workspace; it clears itself when the pane is shown — see § Seeing a pane) → gone → the agent's most urgent
   `QueueRow` (`QUEUE_BUCKET` then oldest; needs-input/stuck/waiting = `agent-attn`, text =
   `whatsHappening`, else the status word) → connected → idle. `attention` counts panes that
   are waiting or unread plus needs-input/stuck rows not already counted. Re-runs on the
@@ -607,13 +608,15 @@ readable, not usable"): the scrolling `.context-rail-body` holds
 row.brief.prompt_ms)` — the persisted `last_prompt`, else the Queue's clipped
 copy, else the first prompt; wrapped, CSS-clamped to 5 lines with "Show all"
 when `isLongText`; "▸ original prompt" when the first prompt differs), then,
-right under it in the same scroll, **`BriefCard`** for the current session
-(it was anchored outside the scroll in a `.context-rail-foot` until Yossi's
-live test of d9c9a9f6 showed half the rail blank between prompt and card), then
 **`ProgressLog`** (`olderEntries`: the ✔/✅ history minus the newest turn's
-delta, OPEN by default — its expand key records a hide — wrapped, clock time),
-then the "earlier sessions in this pane (N)" toggle (resets on a pane change;
-each earlier session renders its `PromptBlock` + a `BriefCard`). The card: head =
+delta, OPEN by default — its expand key records a hide — wrapped, clock time,
+filling the space above the card), then the "earlier sessions in this pane (N)"
+toggle (resets on a pane change; each earlier session renders its `PromptBlock`
++ an inline `BriefCard`). Below the body, OUTSIDE the scroll,
+`.context-rail-foot` pins **`BriefCard`** for the current session to the
+rail's bottom (max 62 % of the height, own scroll), so its place never moves.
+PR #133 had moved it up under the prompt; Yossi's live test of 86e189eb asked
+for the fixed bottom place back. The card: head =
 `AgentLight` (or the turn's status icon) + `briefBadge` pill
 (`context.status.<status|closed>`) + a "no brief" tag on a degraded turn + age;
 the task as a bold wrapped line; when `needsYou` (waiting-for-you / stuck / an
@@ -635,6 +638,23 @@ daemon's store lack it; `lastTurn` / `doneEntries` / `olderEntries` /
 `sentPrompt` / `isLongText` / `briefBadge` / `needsYou`, icons,
 `sessionsForPane`, width clamp)
 and tested by `contextModel.test.ts`.
+
+## Seeing a pane — the notified mark and read notifications
+
+`paneNotified` (pane ids with a hook or OSC notification since they were last seen) drives
+the pane pulse, the card's `notif` status and its `.ws-card-count`. **Any path that makes a
+pane active counts as seeing it (2026-12-08):** a `createEffect(on(activePaneId))` calls
+`markPaneSeen(pid)`, and `focusPane` calls it as well, because clicking a pane that is
+already active does not change the signal. Before this, only `focusPane` cleared the mark,
+so entering a session from the sidebar (`handleSetActive` sets `activePaneId` directly) left
+its "1" stuck. `markPaneSeen` clears the mark AND marks read the ids `notifIdsSeenByPane`
+(**`notifSeen.ts`**, pure, `notifSeen.test.ts`) returns: unread notifications from that
+pane, plus workspace-level ones (no `pane_id`) from the active workspace. Without that, the
+Activity badge's unread count stayed up for a pane you were already looking at. A
+notification that lands on the active pane keeps its 2-second flash; then
+`seenIfStillShown` marks it seen only if that pane is still active and `document.hasFocus()`.
+With the window in the background it clears only the pulse, so the notification stays unread
+until you come back.
 
 ## Panel chrome — "one body, three surfaces"
 

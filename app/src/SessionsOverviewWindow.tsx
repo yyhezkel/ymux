@@ -5,7 +5,7 @@ import type { KillSessionOutcome, SessionSummary, TmuxSessionInfo } from "./type
 import { sessionDisplay } from "./paneTitle";
 import { currentLanguage, t } from "./i18n";
 import { IconFolder, IconRefresh, IconTerminal } from "./icons";
-import { pathKey } from "./diffModel";
+import { inFolderScope, sessionFolder } from "./sessionScope";
 import { createLogger } from "./logger";
 import { overviewVerdict, type OverviewVerdict, type QueueRow, type QueueStatus } from "./queueModel";
 import {
@@ -100,12 +100,6 @@ interface Props {
 
 type Scope = "folder" | "server";
 
-/** `path` is `root` or below it. Same normalization as the Diff pane. */
-const isWithin = (path: string, root: string): boolean => {
-  const a = pathKey(path);
-  const r = pathKey(root);
-  return a === r || a.startsWith(r.endsWith("/") ? r : `${r}/`);
-};
 
 type Group = { key: string | null; title: string; rows: TmuxSessionInfo[] };
 
@@ -149,14 +143,9 @@ export function SessionsOverviewWindow(p: Props) {
   // "This folder" vs "Whole server". The backend annotates every row against
   // the header's cwd and never filters, so the toggle is a client-side view.
   const [scope, setScope] = createSignal<Scope>("server");
-  const inFolder = (s: TmuxSessionInfo): boolean => {
-    const root = p.scopePath;
-    if (!root) return true;
-    if (s.owned || s.in_cwd || p.scopeSessionNames.includes(s.name)) return true;
-    // zellij reports no live cwd: the cwd recorded at claim time is the
-    // only signal left. A live cwd outside the folder wins over it.
-    return s.cwd == null && !!s.owner_cwd && isWithin(s.owner_cwd, root);
-  };
+  // The rule (every exact path, pane / Claude / session / claim-time) lives
+  // in sessionScope.ts, where the node tests drive it.
+  const inFolder = (s: TmuxSessionInfo): boolean => inFolderScope(s, p.scopePath, p.scopeSessionNames);
   const visibleRows = createMemo(() =>
     p.scopePath && scope() === "folder" ? rows().filter(inFolder) : rows(),
   );
@@ -354,13 +343,14 @@ export function SessionsOverviewWindow(p: Props) {
   });
   onCleanup(() => clearTimeout(disarmTimer));
 
-  // Grouped by directory: the live tmux cwd first, else the cwd ymux recorded
-  // when it claimed the session (the only key a zellij row can have). Rows we
+  // Grouped by directory (`sessionFolder`): where the session runs now (active
+  // pane, then Claude's cwd), else where it started, else the cwd ymux
+  // recorded when it claimed it (the only key a zellij row can have). Rows we
   // cannot place go last under one "unknown folder" heading.
   const groups = createMemo<Group[]>(() => {
     const byKey = new Map<string | null, TmuxSessionInfo[]>();
     for (const s of visibleRows()) {
-      const key = s.cwd ?? s.owner_cwd ?? null;
+      const key = sessionFolder(s);
       const list = byKey.get(key) ?? [];
       list.push(s);
       byKey.set(key, list);
