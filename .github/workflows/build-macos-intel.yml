@@ -44,7 +44,7 @@
 #
 # The pull_request-only gating (if: github.event_name != 'pull_request')
 # is kept in the steps but is dormant: since 2026-12-08 the workflow runs
-# only on workflow_dispatch, which takes the full bundle path.
+# only on workflow_dispatch and v* tags, both of which take the full bundle path.
 #
 # Ordering note, same shape as ci-windows: the mac host CLI must be staged
 # into src-tauri/resources/ymux-cli before any cargo step, because
@@ -54,14 +54,17 @@
 # the job itself is no longer Intel-only.
 name: build-macos
 
-# Manual only since 2026-12-08 (Yossi): the mac build no longer runs on
-# PRs or on push to main. Dispatch it when a change touches the
-# cfg(target_os = "macos") / cfg(not(windows)) arms or before a mac release:
+# Since 2026-12-08 (Yossi) the mac build no longer runs on PRs or on push
+# to main. It runs on a v* release tag, so every release is built and
+# gated for macOS too, and by hand: dispatch it when a change touches the
+# cfg(target_os = "macos") / cfg(not(windows)) arms:
 #   gh workflow run build-macos-intel.yml --ref <branch>
-# Until then nothing compiles those arms, so a mac break surfaces only on
-# the next manual run.
+# Between tags nothing compiles those arms, so a mac break surfaces at the
+# next tag or manual run.
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 # A new push to the same branch makes the previous run pointless.
 concurrency:
