@@ -86,6 +86,15 @@ is what puts `-f ~/.ymux/tmux.conf` and the per-attach `source-file -q` on the t
 line — i.e. the Phase 91.B lock: mouse off, no status bar, prefix table = `[` / `d` /
 `C-b`, PageUp scrollback. Off means the user's own `~/.tmux.conf`, mouse included.
 
+**Terminal font migration (2026-12-08).** `migrate_settings` also runs
+`migrate_terminal_family`: a stored `font.terminal_family` that is the Windows bitmap
+Courier face (`"Courier 10,12,15 (120)"` — the registry font list offers it, and
+`bitmap_face_base` recognises the `<name> <sizes> (<dpi>)` shape) becomes
+`"Courier New"` and is saved. WebView2 draws no `.fon` fonts. Once the frontend quoted
+font names correctly (`fontFamily.ts`), that value was skipped and the terminal landed on
+Cascadia instead of Courier. Other bitmap faces have no TrueType twin and stay as stored.
+`fontFamily.ts` `migrateFamily` applies the same rule on the frontend.
+
 ### `RtlProfiles` — the one schema here with a real invariant
 
 `TerminalSettings.rtl` is a `RtlProfiles { local, remote }`, each an `RtlProfile`

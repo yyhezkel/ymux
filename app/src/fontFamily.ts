@@ -40,13 +40,29 @@ export function cssFamilyName(name: string): string {
 }
 
 /**
+ * 2026-12-08: a family WebView2 cannot draw, mapped to the TrueType face it
+ * stands for. Chromium renders no Windows bitmap (.fon) fonts, and their
+ * registry names carry pixel sizes and DPI: `Courier 10,12,15 (120)`. Once
+ * that name was quoted correctly, the browser skipped it and the terminal
+ * landed on Cascadia; Courier's TrueType face is Courier New, which is what
+ * the user meant. Other bitmap faces have no TrueType twin and pass through.
+ * Mirrors `migrate_terminal_family` in settings.rs, which persists the same
+ * rewrite on load; this side covers a value that has not been through it.
+ */
+export function migrateFamily(family: string): string {
+  const m = /^(.*?\S)\s+\d+(?:,\d+)*(?:\s*\(\d+\))?$/.exec(family.trim());
+  if (m && m[1].toLowerCase() === "courier") return "Courier New";
+  return family;
+}
+
+/**
  * The settings value → a font-family list with safe fallbacks. The value is
  * ONE family name (the picker stores a single name, and Windows names may
  * hold commas, digits and parentheses). Only a value that STARTS with a
  * quote is taken as a hand-written CSS list and kept as it is.
  */
 export function quoteFamily(family: string): string {
-  const trimmed = family.trim();
+  const trimmed = migrateFamily(family).trim();
   const fallback = MONO_HINT.test(trimmed) ? MONO_FALLBACK : UI_FALLBACK;
   if (trimmed === "") return fallback;
   const head = /^["']/.test(trimmed) ? trimmed : cssFamilyName(trimmed);

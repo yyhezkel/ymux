@@ -8220,3 +8220,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Fix: CLI-only. New cli/src/agent_role.rs classifies the hook's sender from the process tree (Linux /proc, other unix one `ps`, Windows not walked -> Main): first claude within 4 levels = sender; `--agent-id` in its argv = teammate; another claude above = child. Non-main lifecycle hooks (session-start, user-prompt-submit, stop, stop-failure, session-end, notification) are silent-acked after the env gate. pre-tool-use untouched. Desktop owner-session latch from the design was dropped: it cannot tell a child from a new session after a crash without Y-2557.
   Files: app/src-tauri/cli/src/agent_role.rs (new, 8 tests), cli/src/main.rs, docs/vault/cli.md + lock, PROGRESS.txt
   Result: compiles-untested until CI; live check needs the new CLI on s5 (claude -p from the agent's Bash in a ymux pane -> brief unchanged).
+
+[2026-12-08] Terminal font: bitmap "Courier 10,12,15 (120)" -> Courier New (regression from #139)
+  Why: after #139 the bitmap face was quoted correctly, WebView2 cannot draw .fon fonts, so the terminal fell to Cascadia instead of Courier. Live check via RPC: settings.load returned terminal_family "Courier New" (Yossi re-picked); no "font-family rejected" in debug.log; Courier New renders with the shipped code path (verified in a browser with fontFamily.ts + xterm 6).
+  Files: app/src-tauri/src/settings.rs (migrate_terminal_family + bitmap_face_base in migrate_settings, tests), app/src/fontFamily.ts (migrateFamily, used by quoteFamily) + test, docs/vault/backend-wizards.md, frontend-lib.md
+  Result: compiles-untested until CI + live look at the terminal font.

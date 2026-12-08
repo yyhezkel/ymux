@@ -606,8 +606,10 @@ past installs), `fontInstall`, and `fontUninstall`.
   measuring in the previous font (remeasureFont's Consolas unsticker). Measured in one font,
   painted in another, the letter-spacing compensation is wrong, spaces come out narrow and
   every table bar lands at its own x. Only a value that starts with a quote is taken as a
-  hand-written list. `fontFamily.test.ts` checks every shape against a small CSS
-  font-family validator. `terminalInstance.validFontFamily` is the second guard:
+  hand-written list. `migrateFamily` first maps the bitmap Courier face
+  (`Courier 10,12,15 (120)`), which WebView2 cannot draw, to `Courier New`. The Rust load
+  migration (`migrate_terminal_family`, backend-wizards) persists the same rewrite.
+  `fontFamily.test.ts` checks every shape against a small CSS font-family validator. `terminalInstance.validFontFamily` is the second guard:
   `setTerminalFont` runs the value through `CSS.supports("font-family", …)` and falls back
   to `DEFAULT_FONT_FAMILY` (with a `TERM` warn naming the family) when the parser rejects it.
 - **`clipboardText.ts` (32)** — `copyText`. `navigator.clipboard.writeText` is the path

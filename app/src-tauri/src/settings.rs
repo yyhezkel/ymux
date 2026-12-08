@@ -1874,7 +1874,55 @@ fn migrate_settings(s: &mut Settings) -> bool {
             "settings: seeded terminal.rtl {local,remote} from the pre-split flat RTL fields",
         );
     }
+    if let Some(to) = migrate_terminal_family(&s.font.terminal_family) {
+        log_info(
+            "SETTINGS",
+            &format!(
+                "settings: terminal font {:?} is a bitmap face WebView2 cannot draw -> {to:?}",
+                s.font.terminal_family
+            ),
+        );
+        s.font.terminal_family = to;
+        changed = true;
+    }
     changed
+}
+
+/// The family part of a Windows bitmap (.fon) face name, which carries its
+/// pixel sizes and often its DPI: `"Courier 10,12,15 (120)"` -> `"Courier"`.
+/// `None` when the name has no such suffix.
+fn bitmap_face_base(name: &str) -> Option<&str> {
+    let mut s = name.trim();
+    if let Some(open) = s.rfind(" (") {
+        if let Some(num) = s[open + 2..].strip_suffix(')') {
+            if !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit()) {
+                s = s[..open].trim_end();
+            }
+        }
+    }
+    let (base, sizes) = s.rsplit_once(' ')?;
+    let all_sizes = !sizes.is_empty()
+        && sizes
+            .split(',')
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let base = base.trim_end();
+    (all_sizes && !base.is_empty()).then_some(base)
+}
+
+/// 2026-12-08: a stored terminal font WebView2 cannot draw, mapped to the
+/// TrueType face it stands for. Chromium renders no bitmap (.fon) fonts, so
+/// `"Courier 10,12,15 (120)"` — picked from the registry list — only ever
+/// showed by accident. Before the font-family quoting fix it made the whole
+/// CSS list invalid; after it, the quoted name is skipped and the terminal
+/// lands on the next fallback (Cascadia). Courier's TrueType face is Courier
+/// New, which is what the user meant. Other bitmap faces have no TrueType
+/// twin and are left alone (they fall back as before). The frontend applies
+/// the same rule (`fontFamily.ts` `migrateFamily`) so a value that has not
+/// been through a load yet renders right too.
+pub(crate) fn migrate_terminal_family(name: &str) -> Option<String> {
+    let base = bitmap_face_base(name)?;
+    base.eq_ignore_ascii_case("courier")
+        .then(|| "Courier New".to_string())
 }
 
 pub(crate) fn load_from_disk() -> Result<Settings, String> {
@@ -2827,6 +2875,36 @@ mod tests {
         migrate_rtl_profiles, migrate_settings, BriefOptions, CodingAgents, HookType, MigrationFlags,
         RtlProfile, RtlProfiles, Settings, TerminalSettings, DEFAULT_MANIFEST_URL,
     };
+
+    #[test]
+    fn migrates_the_bitmap_courier_terminal_font_to_courier_new() {
+        let mut s = Settings::default();
+        s.font.terminal_family = "Courier 10,12,15 (120)".into();
+        assert!(migrate_settings(&mut s), "should report a change");
+        assert_eq!(s.font.terminal_family, "Courier New");
+        // Idempotent: a second load changes nothing.
+        assert!(!migrate_settings(&mut s));
+    }
+
+    #[test]
+    fn terminal_font_migration_only_touches_bitmap_courier() {
+        use super::migrate_terminal_family as m;
+        assert_eq!(m("Courier 10,12,15 (120)").as_deref(), Some("Courier New"));
+        assert_eq!(m("Courier 10,12,15").as_deref(), Some("Courier New"));
+        assert_eq!(m("courier 10 (96)").as_deref(), Some("Courier New"));
+        for keep in [
+            "Courier New",
+            "Courier",
+            "Cascadia Mono",
+            "Consolas",
+            "MS Sans Serif 8,10,12,14,18,24 (120)",
+            "Terminal 8x12",
+            "",
+            "10,12",
+        ] {
+            assert_eq!(m(keep), None, "{keep:?} must stay as stored");
+        }
+    }
 
     #[test]
     fn migrates_placeholder_manifest_url() {

@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test src/fontFamily.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cssFamilyName, quoteFamily, MONO_FALLBACK, UI_FALLBACK } from "./fontFamily.ts";
+import { cssFamilyName, migrateFamily, quoteFamily, MONO_FALLBACK, UI_FALLBACK } from "./fontFamily.ts";
 
 // A tiny CSS font-family validator (CSS Fonts 4: a comma list of <string> or
 // of identifier sequences). What the browser's parser does, for the cases
@@ -40,10 +40,35 @@ test("validator sanity: the shipped bug string is invalid CSS", () => {
   assert.equal(validFontFamily(UI_FALLBACK), true);
 });
 
-test("a Windows bitmap face with commas and digits is quoted — valid CSS", () => {
+test("the bitmap Courier face becomes Courier New — the face WebView2 can draw", () => {
+  // Yossi's stored value. Quoted as-is it is valid CSS, but Chromium draws no
+  // .fon fonts, so the terminal landed on Cascadia instead of Courier.
   const v = quoteFamily("Courier 10,12,15 (120)");
-  assert.equal(v, `"Courier 10,12,15 (120)", ${MONO_FALLBACK}`);
+  assert.equal(v, `"Courier New", ${MONO_FALLBACK}`);
   assert.ok(validFontFamily(v));
+});
+
+test("Courier New picked in the picker reaches xterm first in the list", () => {
+  assert.equal(quoteFamily("Courier New"), `"Courier New", ${MONO_FALLBACK}`);
+});
+
+test("migrateFamily: only bitmap Courier is rewritten", () => {
+  assert.equal(migrateFamily("Courier 10,12,15 (120)"), "Courier New");
+  assert.equal(migrateFamily("Courier 10,12,15"), "Courier New");
+  assert.equal(migrateFamily("courier 10 (96)"), "Courier New");
+  for (const keep of [
+    "Courier New",
+    "Courier",
+    "Cascadia Mono",
+    "MS Sans Serif 8,10,12,14,18,24 (120)",
+    "Terminal 8x12",
+    "10,12",
+    "",
+  ]) {
+    assert.equal(migrateFamily(keep), keep, JSON.stringify(keep));
+  }
+  // A non-Courier bitmap face is still quoted into valid CSS.
+  assert.ok(validFontFamily(quoteFamily("MS Sans Serif 8,10,12,14,18,24 (120)")));
 });
 
 test("every shape a picker or a hand edit can produce yields valid CSS", () => {
