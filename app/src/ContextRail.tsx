@@ -30,14 +30,15 @@ import {
 // redesign ("not readable, not usable" — Yossi) it reads top to bottom:
 //   1. What you sent — the latest prompt, wrapped, clamped with "show all";
 //      the session's original prompt one toggle away.
-//   2. The brief card, right under the prompt: task + status badge, a
-//      prominent "waiting for you" ask + rec, next, what changed, sticky
-//      goal / done when. Labels sit ABOVE values (never inline), so a
-//      Hebrew label never shares a line with an English value. It was
-//      anchored to the rail's bottom until 2026-12-08, which left half the
-//      rail blank between the prompt and the card (Yossi's live test).
-//   3. The older progress log, OPEN by default (it fills the space the
-//      anchor used to waste), then earlier sessions of the pane.
+//   2. The older progress log, OPEN by default (it fills the space between
+//      the prompt and the card), then earlier sessions of the pane.
+//   3. The brief card, PINNED at the bottom of the rail, outside the scroll:
+//      task + status badge, a prominent "waiting for you" ask + rec, next,
+//      what changed, sticky goal / done when. Labels sit ABOVE values
+//      (never inline), so a Hebrew label never shares a line with an
+//      English value. PR #133 moved it up under the prompt; Yossi's live
+//      test of 86e189eb asked for it back at the bottom, in a place that
+//      never moves (2026-12-08).
 // Nothing is clipped to one line; values wrap. The workspace intent lives
 // on the Briefing card only. Data: `session_context_list` for the
 // workspace, filtered to the pane, refetched on `context:changed`. All
@@ -259,15 +260,12 @@ export function ContextRail(p: Props) {
                 }
               >
                 {(s) => (
-                  <>
-                    <BriefCard s={s()} row={p.row} nowMs={p.nowMs} />
-                    {/* Open by default: the key records a HIDE. */}
-                    <ProgressLog
-                      entries={olderEntries(s())}
-                      open={!isOpen(`${s().session_id}:log-hidden`)}
-                      onToggle={() => toggle(`${s().session_id}:log-hidden`)}
-                    />
-                  </>
+                  // Open by default: the key records a HIDE.
+                  <ProgressLog
+                    entries={olderEntries(s())}
+                    open={!isOpen(`${s().session_id}:log-hidden`)}
+                    onToggle={() => toggle(`${s().session_id}:log-hidden`)}
+                  />
                 )}
               </Show>
               <Show when={earlier().length > 0}>
@@ -305,6 +303,15 @@ export function ContextRail(p: Props) {
           </Show>
         </div>
 
+        {/* The brief card, pinned to the bottom of the rail: a fixed place
+            that does not move as the body above it grows or scrolls. */}
+        <Show when={p.ws && p.paneId ? current() : null}>
+          {(s) => (
+            <div class="context-rail-foot">
+              <BriefCard s={s()} row={p.row} nowMs={p.nowMs} />
+            </div>
+          )}
+        </Show>
       </Show>
     </aside>
   );

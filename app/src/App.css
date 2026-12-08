@@ -7836,6 +7836,15 @@ body.ymux-dragging .pane-conn {
   padding-block-start: 8px;
   border-block-start: 1px dashed var(--w-border, #2a2e44);
 }
+/* The brief card, pinned to the bottom of the rail (outside the scroll). */
+.context-rail-foot {
+  flex: 0 1 auto;
+  max-height: 62%;
+  overflow-y: auto;
+  padding: 10px;
+  border-block-start: 1px solid var(--w-border, #2a2e44);
+  background: var(--w-bg, #1a1b26);
+}
 .brief-card {
   display: flex;
   flex-direction: column;
