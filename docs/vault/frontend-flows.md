@@ -162,6 +162,18 @@ delete a font a running app has open, so the `failed` list gets its own message.
 installed flag lives on the catalog and the row would otherwise not appear or disappear
 until Settings was reopened.
 
+**The terminal font select is grouped (2026-12-08).** It used to list only
+`fonts().mono`, so Calibri and every installed Hebrew face (Gisha, Rod, Miriam Fixed,
+Segoe UI, Tahoma…) could not be picked. `fontFamily.terminalFontGroups` (pure, tested)
+builds it: the saved value first when no list has it (so a hand-typed value is shown and
+never reset), then the curated + installed monospace list on top, then a "natural width"
+optgroup with every other INSTALLED family from the UI list. `terminalFontLabel` adds
+two measured badges per row via `fontProbe.fontTraits` — monospace vs natural width,
+and whether the family draws Hebrew itself — and none for a family the renderer cannot
+draw. The list a family came from decides nothing: `setTerminalFont` measures the font
+and picks the grid or natural-width path (frontend-lib.md). Enumeration is Windows-only
+(`list_system_fonts`); elsewhere the "Other terminal font" free-text field is the way in.
+
 **The Shortcuts tab is 27 recordable rows in five labelled groups**, driven by
 `SHORTCUT_GROUPS` from `shortcuts.ts` — the group list is the UI's row order, and a
 unit test asserts it covers every action id exactly once, so a binding cannot exist in

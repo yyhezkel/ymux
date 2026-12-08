@@ -8221,6 +8221,29 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Files: app/src-tauri/cli/src/agent_role.rs (new, 8 tests), cli/src/main.rs, docs/vault/cli.md + lock, PROGRESS.txt
   Result: compiles-untested until CI; live check needs the new CLI on s5 (claude -p from the agent's Bash in a ymux pane -> brief unchanged).
 
+[2026-12-08] Natural-width terminal fonts (branch fix/terminal-natural-width)
+  Task: Yossi's look before #139 was Calibri painted at natural width (invalid font CSS
+        made xterm measure Consolas). After #139 Calibri is measured as a grid and reads
+        "B a c k g r o u n d". Make proportional fonts natural again, keep tables aligned.
+  Files: app/src/naturalGrid.ts (+ .test.ts, new, pure), app/src/terminalInstance.ts
+         (fontIsProportional, g_natural, xtermFamily, applyNaturalMode, pinNatural,
+         pinNaturalRow), app/src/App.css (.ymux-natural rules), docs/vault/frontend-lib.md,
+         docs/RTL-TEST.md.
+  Result: any proportional font (measured on a canvas, not by name) -> xterm grid in the
+          mono stack, rows painted in the font with letter-spacing 0; table borders in mono,
+          table bars + cells pinned to the buffer columns (Hebrew right, Latin left,
+          ellipsis). Verified in a scratch page with the real xterm.js + extracted code:
+          bars at identical columns on every row incl. the ✅ row. Compiles untested in-app;
+          CI only. Supersedes PR #142 (closed).
+
+[2026-12-08] Terminal font picker: any installed font + mono/Hebrew badges (same branch, PR #143)
+  Files: app/src/fontFamily.ts (terminalFontGroups + tests), app/src/naturalGrid.ts
+         (fontTraitsFromWidths + tests), app/src/fontProbe.ts (fontTraits),
+         app/src/SettingsModal.tsx (grouped select, terminalFontLabel), i18n x4, vault, RTL-TEST.
+  Result: terminal select = saved value (if unlisted) + monospace group + "natural width"
+          group of every installed proportional family; badges measured in the renderer.
+          Picking Calibri keeps the natural-width path. Compiles untested; CI only.
+
 [2026-12-08] CI: Windows build is the default, macOS build is manual
   Task: Yossi asked to stop the automatic mac build and build Windows by default.
   Change: build-windows.yml now also runs on push to main (paths-ignore = ci-windows bookkeeping list; a newer main push cancels the older main run, tags never cancel). build-macos-intel.yml is workflow_dispatch only (no PR, no push to main). CLAUDE.md CI + Platforms sections updated.

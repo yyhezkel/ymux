@@ -52,3 +52,39 @@ export function quoteFamily(family: string): string {
   const head = /^["']/.test(trimmed) ? trimmed : cssFamilyName(trimmed);
   return `${head}, ${fallback}`;
 }
+
+/** One picker row, structurally `settings.FontEntry` (this file imports nothing). */
+export interface PickerFont {
+  name: string;
+  installed: boolean;
+}
+
+/**
+ * 2026-12-08: the terminal font picker's rows. It used to offer only the
+ * monospace list, so Calibri — the font Yossi wants, and every installed
+ * Hebrew face — could not be picked from it. Now:
+ *   - `current`: the saved value when neither list has it (a hand-typed or
+ *     older value), so the select still shows it and nothing resets it;
+ *   - `mono`: the curated + installed monospace list, unchanged, on top;
+ *   - `natural`: every other INSTALLED family (the UI list minus generics and
+ *     anything already in `mono`). Picking one takes the natural-width path
+ *     (naturalGrid.ts) — the font is measured, the list it came from does not
+ *     decide anything.
+ */
+export function terminalFontGroups(
+  lists: { ui: PickerFont[]; mono: PickerFont[] },
+  current: string,
+): { current: PickerFont | null; mono: PickerFont[]; natural: PickerFont[] } {
+  const key = (n: string): string => n.trim().toLowerCase();
+  const monoNames = new Set(lists.mono.map((f) => key(f.name)));
+  const natural = lists.ui.filter(
+    (f) => f.installed && !GENERIC.test(f.name.trim()) && !monoNames.has(key(f.name)),
+  );
+  const cur = current.trim();
+  const listed = cur === "" || monoNames.has(key(cur)) || natural.some((f) => key(f.name) === key(cur));
+  return {
+    current: listed ? null : { name: cur, installed: true },
+    mono: lists.mono,
+    natural,
+  };
+}

@@ -35,7 +35,8 @@ import {
 } from "./settings";
 import { applyI18nSettings, LANGUAGES, t } from "./i18n";
 import { DEFAULT_CODING_AGENTS, type CodingAgentsSettings } from "./codingAgents";
-import { isFontAvailableAsync } from "./fontProbe";
+import { fontTraits, isFontAvailableAsync } from "./fontProbe";
+import { terminalFontGroups } from "./fontFamily";
 import { isWindows } from "./platform";
 import { IconChevronDown, IconChevronRight, IconRefreshCcw } from "./icons";
 import { VersionManager } from "./VersionManager";
@@ -64,6 +65,18 @@ const log = createLogger("SETTINGS");
 /** Option label: family name prefixed with an availability badge. */
 function fontLabel(f: FontEntry): string {
   return `${f.installed ? "✅" : "⚠️"} ${f.name}`;
+}
+
+/** 2026-12-08: a terminal picker row also says, measured in the renderer,
+ *  whether the family is monospace (the grid) or proportional (natural
+ *  width, see naturalGrid.ts) and whether it draws Hebrew itself. Nothing
+ *  is claimed for a family the renderer cannot draw. */
+function terminalFontLabel(f: FontEntry): string {
+  const base = fontLabel(f);
+  const tr = f.installed ? fontTraits(f.name) : null;
+  if (!tr) return base;
+  const kind = t(tr.mono ? "settings.font.trait.mono" : "settings.font.trait.natural");
+  return tr.hebrew ? `${base} — ${kind} · ${t("settings.font.trait.hebrew")}` : `${base} — ${kind}`;
 }
 
 /**
@@ -1073,11 +1086,28 @@ export function SettingsModal(p: Props) {
                         value={p.settings.font.terminal_family}
                         onChange={(e) => update("font", { ...p.settings.font, terminal_family: e.currentTarget.value })}
                       >
-                        <For each={fonts().mono}>
-                          {(f) => (
-                            <option value={f.name}>{fontLabel(f)}</option>
-                          )}
-                        </For>
+                        {(() => {
+                          const groups = () => terminalFontGroups(fonts(), p.settings.font.terminal_family);
+                          return (
+                            <>
+                              <Show when={groups().current}>
+                                {(cur) => <option value={cur().name}>{terminalFontLabel(cur())}</option>}
+                              </Show>
+                              <optgroup label={t("settings.font.group.mono")}>
+                                <For each={groups().mono}>
+                                  {(f) => <option value={f.name}>{terminalFontLabel(f)}</option>}
+                                </For>
+                              </optgroup>
+                              <Show when={groups().natural.length > 0}>
+                                <optgroup label={t("settings.font.group.natural")}>
+                                  <For each={groups().natural}>
+                                    {(f) => <option value={f.name}>{terminalFontLabel(f)}</option>}
+                                  </For>
+                                </optgroup>
+                              </Show>
+                            </>
+                          );
+                        })()}
                       </select>
                       <input
                         type="number"

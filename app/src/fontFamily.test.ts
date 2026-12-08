@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test src/fontFamily.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cssFamilyName, quoteFamily, MONO_FALLBACK, UI_FALLBACK } from "./fontFamily.ts";
+import { cssFamilyName, quoteFamily, terminalFontGroups, MONO_FALLBACK, UI_FALLBACK } from "./fontFamily.ts";
 
 // A tiny CSS font-family validator (CSS Fonts 4: a comma list of <string> or
 // of identifier sequences). What the browser's parser does, for the cases
@@ -89,4 +89,28 @@ test("a value with its own quotes is a hand-written list, kept as is", () => {
 test("quotes and backslashes inside a name are escaped", () => {
   assert.equal(cssFamilyName('A"B'), '"A\\"B"');
   assert.equal(cssFamilyName("A\\B"), '"A\\\\B"');
+});
+
+test("terminal picker: proportional installed fonts are offered, mono list stays on top", () => {
+  const lists = {
+    mono: [{ name: "Cascadia Mono", installed: true }, { name: "JetBrains Mono", installed: false }],
+    ui: [
+      { name: "system-ui", installed: true },
+      { name: "Calibri", installed: true },
+      { name: "Rubik", installed: false },
+      { name: "Noto Sans Hebrew", installed: true },
+      { name: "cascadia mono", installed: true },
+    ],
+  };
+  const g = terminalFontGroups(lists, "Calibri");
+  assert.equal(g.current, null);
+  assert.deepEqual(g.mono.map((f) => f.name), ["Cascadia Mono", "JetBrains Mono"]);
+  assert.deepEqual(g.natural.map((f) => f.name), ["Calibri", "Noto Sans Hebrew"]);
+});
+
+test("terminal picker: a saved value no list has is still shown, never reset", () => {
+  const lists = { mono: [{ name: "Consolas", installed: true }], ui: [] };
+  assert.deepEqual(terminalFontGroups(lists, "Calibri").current, { name: "Calibri", installed: true });
+  assert.equal(terminalFontGroups(lists, "consolas").current, null);
+  assert.equal(terminalFontGroups(lists, "").current, null);
 });

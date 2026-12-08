@@ -27,6 +27,7 @@ covers:
   - app/src/download.ts
   - app/src/fontProbe.ts
   - app/src/fontFamily.ts
+  - app/src/naturalGrid.ts
   - app/src/i18n/index.ts
   - app/src/backend/types.ts
   - app/src/backend/tauri.ts
@@ -394,6 +395,32 @@ a row that stops being `ltr-grid` is unwrapped. Never under the `bidi-override` 
 Hebrew inside a grid cell maps to the buffer column under the pointer before reordering,
 the same way it always did inside one span.
 
+**Natural-width fonts (2026-12-08)** — a proportional terminal font (Calibri, Rubik,
+Assistant, Alef, Noto Sans/Serif Hebrew…) cannot sit on a character grid: xterm pads
+every glyph with letter-spacing up to the widest, and the text reads "B a c k g r o u n d".
+`setTerminalFont` measures the configured family on a canvas (`fontIsProportional`:
+ten "i" vs ten "W", `naturalGrid.isProportionalWidths`, >5% apart; judged again after
+`document.fonts.load`) and sets `g_natural`. Then xterm gets the monospace stack
+(`xtermFamily()` = `DEFAULT_FONT_FAMILY`, also what `remeasureFont` restores), so it
+measures and lays out its grid in a mono font; the container gets `.ymux-natural` plus
+`--ymux-term-natural` / `--ymux-term-mono` (`syncNaturalClass`), and App.css paints the
+rows in the chosen font with `letter-spacing: 0 !important`. Prose keeps the font's own
+widths and is NOT on the grid (selection highlight and a TUI's column addressing drift
+on those rows — the pre-#139 look, on purpose). **Table rows are pinned back**: the row
+pass (`applyRowDirections`, which in natural mode runs whatever the RTL mode, and natural
+mode forces the DOM renderer — `applyNaturalMode` drops WebGL, the constructor skips it,
+`applyRenderer` / `ensureDirObserver` count it) calls `pinNatural` per row.
+`naturalGrid.pinKind` says `border` (box/ASCII rule rows, frame titles → painted in the
+mono stack, xterm's compensation kept) or `cells` (≥2 bars). A cells row is rebuilt by
+`pinNaturalRow` from the BUFFER line's columns (`rowColumns`, so a ✅ is two columns):
+each bar a one-cell inline-block in the mono stack, each cell an inline-block exactly
+`cols × cw` wide (`cw` = `.xterm-screen` width / cols) holding only the trimmed cell text,
+`dir` from its first strong char (Hebrew right, Latin left), half a cell of padding,
+`overflow: hidden` + ellipsis. Pinning drops the padding from the DOM, so
+`g_pinnedText` keeps the text the row was built from for the cache. Pinned rows skip
+`isolateGridCells` (the box's `dir` does that job); under `bidi-override` only border
+rows are pinned. A monospace font never enters this path.
+
 Two traps around `force_rtl`, both of which produce reversed letters if missed:
 
 - **`normaliseIncomingToLogical` stays pinned to `auto_per_line`.** It asks a
@@ -593,9 +620,20 @@ past installs), `fontInstall`, and `fontUninstall`.
   stripped and `auto` becomes empty. In practice Web Speech inside WebView2 records and
   then returns an empty transcript with no error (`stt result ... chars=0`); Local is the
   backend that actually works on Windows.
-- **`download.ts` (55)**, **`fontProbe.ts` (121)** — OSC 8 / file-link downloads, and
-  probing whether a font family is actually installed.
-- **`fontFamily.ts` (~60, pure, zero imports)** — `quoteFamily(setting)` → a CSS
+- **`download.ts` (55)**, **`fontProbe.ts` (~160)** — OSC 8 / file-link downloads, and
+  probing whether a font family is actually installed; `fontTraits` (2026-12-08) measures
+  the terminal picker's mono / Hebrew badges (see `naturalGrid.ts`).
+- **`naturalGrid.ts` (~170, pure, zero imports)** — the arithmetic of natural-width
+  mode (see "Natural-width fonts" above): `isProportionalWidths`, `rowColumns` (buffer
+  cells → painted text + the grid column of each UTF-16 unit), `pinKind`, `pinSlots`
+  (bars, padded cells with their trimmed text range, the tail), and
+  `fontTraitsFromWidths` — the picker badges: mono = "i"×10 and "W"×10 within 5%;
+  Hebrew = a Hebrew sample measures the same behind monospace / serif / sans-serif (no
+  fallback reached) AND unlike at least one generic alone (it is not that generic's own
+  face). `fontProbe.fontTraits` takes the widths on its canvas and caches per name.
+  `naturalGrid.test.ts`.
+- **`fontFamily.ts` (~100, pure, zero imports)** — `terminalFontGroups` (the terminal
+  picker's rows, see frontend-flows.md) and `quoteFamily(setting)` → a CSS
   font-family list with the mono or UI fallback, and `cssFamilyName` (generic keywords
   bare, every other name a quoted, escaped CSS string). Moved out of `settings.ts` on
   2026-12-08 so it could be tested, after it broke Yossi's tables: the setting is ONE
