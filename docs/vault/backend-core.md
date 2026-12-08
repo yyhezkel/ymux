@@ -170,9 +170,18 @@ put logic there.
   instead of hardcoding `true`. A directory without a repo therefore pins as a plain
   demoted folder (the same state `workspace_set_project_root(false)` produces, no
   worktree scan) rather than being refused; the sidebar's "Check for a git repository"
-  promotes it after a later `git init`. Refusals that remain: empty path, unknown
-  parent, a parent already inside a project folder, and the same path already pinned
-  under the same parent.
+  promotes it after a later `git init`. The body is the disk-free
+  `pin_project_folder_in` (`pin_folder_tests`). Refusals: empty path, unknown parent,
+  a parent already inside a project folder. **The same folder already pinned under the
+  same parent is not an error** (2026-12-08): `pinned_folder_under` finds it — a HEADER
+  child (`is_folder || is_project_root`, the sidebar's own rule) whose cwd matches by
+  `same_folder_path` (trailing separators ignored; a Windows-shaped path also ignores
+  case and backslash vs slash; POSIX stays exact) — and the command reveals it and activates
+  its first screen (`PinOutcome::AlreadyPinned`). The old check matched ANY child with
+  that cwd, so a session row or `shell` screen in the directory refused the pin with
+  "already pinned here" while no folder was drawn. Both outcomes run
+  `reveal_workspace`: un-collapse the row, every ancestor and the root's group, because a
+  pin under a collapsed machine or group landed out of sight.
 
 ## Persistence — the part to get right
 
@@ -266,7 +275,7 @@ task that idles unless a Local workspace exists; details in `backend-claude.md`.
 
 ## Spawning a shell
 
-`pane_connect` ([pane_connect@lib.rs:9382](../../app/src-tauri/src/lib.rs)) is the front door and takes
+`pane_connect` ([pane_connect@lib.rs:9484](../../app/src-tauri/src/lib.rs)) is the front door and takes
 a wide argument list because every connection mode funnels through it: `persistent`,
 `mode` (`default | tmux | plain | cmd | claude`), `cwd_override`, `cmd`, `claude_args`, `smart_bidi`,
 `tmux_session_name`, plus the credential arguments.

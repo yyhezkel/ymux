@@ -186,7 +186,8 @@ browser has no wizard targets — and creates `workspace N` directly, N counted 
 `project_folder_probe` (hard error only for a missing directory or a dead SSH host),
 then passes the verdict to `workspace_pin_project_folder` as `isProjectRoot`; a folder
 without a repo lands demoted with an explanatory toast (`pf.pinned.noGit`) instead of
-being refused with git's fatal message. `recheckGit` (the sidebar's "Check for a git
+being refused with git's fatal message. When the returned file did not grow, the folder was already pinned
+there (the backend revealed and activated it) and the toast is `pf.pinned.already`. `recheckGit` (the sidebar's "Check for a git
 repository") still uses the always-fatal `git_probe_worktrees` — there, git's own
 message IS the answer.
 

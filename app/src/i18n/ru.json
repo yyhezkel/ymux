@@ -1413,6 +1413,7 @@
   "pf.checkGit": "Проверить наличие репозитория git",
   "pf.checkGit.found": "“{name}” — репозиторий git, его worktrees теперь показаны",
   "pf.pinned.noGit": "Закреплено. Здесь нет репозитория git — после git init выберите «Проверить наличие репозитория git»",
+  "pf.pinned.already": "Папка уже закреплена здесь — показываю её",
   "pane.kill.failed": "Не удалось уничтожить сессию {name}",
   "pane.kill.noMultiplexer": "Мультиплексор не установлен — сессия НЕ уничтожена",
   "connect.tmuxPick.delete": "Удалить эту сессию",

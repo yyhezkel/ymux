@@ -8129,3 +8129,13 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 
 [2026-12-07] CLAUDE.md: session start reads open work from ymux-hub
 - Session-workflow bullet now points at https://app.ymux.dev (project ymux), with read and add through the in-page /hub/api/items call. FOLLOWUPS.md/BACKLOG.md are the offline fallback. Lookup order lists hub closed items before FOLLOWUPS-ARCHIVE.md.
+
+[2026-12-08] fix(pin-folder): pinned project folder invisible + "already pinned" on retry
+  Root cause: workspace_pin_project_folder's duplicate check matched ANY child of the parent with that cwd
+  (session rows / `shell` screens are cards, not folders), while the sidebar draws a folder only for a header
+  row (is_folder || is_project_root). Also a pin under a collapsed machine/group landed out of sight.
+  Fix: pin_project_folder_in (pure) + pinned_folder_under (header rows only, same_folder_path: trailing sep,
+  Windows case/sep-insensitive) + reveal_workspace (expand row, ancestors, root's group). Re-pinning an existing
+  folder now reveals + activates it (toast pf.pinned.already) instead of erroring.
+  Files: app/src-tauri/src/lib.rs (+pin_folder_tests), app/src/App.tsx, i18n x4, vault backend-core/frontend-shell.
+  Result: compiles-untested pending CI.

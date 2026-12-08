@@ -13,7 +13,7 @@
     "app/src-tauri/src/config_lock.rs": "03436b4143023749d7fc217f11a67bf95ff810b02c1e3e236309703290853f0d",
     "app/src-tauri/src/ipc_guard.rs": "24d6ac54f401db2a95ae46a1654007a8109a6b3d2138794e1ba7d7a3dc58277c",
     "app/src-tauri/src/ipc_meter.rs": "c723d716d8a23ff54a6a55aed70b1412265e2fbad52293bab3fb1ae391c252af",
-    "app/src-tauri/src/lib.rs": "c471a5329939dab7e8f51d63f1faae7b810a35e9d7bff774f9cde1c6f9d28057",
+    "app/src-tauri/src/lib.rs": "c89fc0b18ba6d5924dad8fe531b2feaa4c0b35763c1cbc40d5fae1f8db6b10ce",
     "app/src-tauri/src/main.rs": "28cba068e31a41ebcfdeda899e0ea8c96bc848268b72bcb71d2fc88cadc90635",
     "app/src-tauri/src/pty_emit.rs": "7b360a3f5a020fbcd7fdeed289ddfec86083c68d11ca5b884be2f65042243424",
     "app/src-tauri/src/secret_env.rs": "c34ba7b50a9598a16e91765932f4ef2c1249c6dca9a2d5667a5b2233660b8b4e",
@@ -216,7 +216,7 @@
   },
   "frontend-shell": {
     "app/src/AgentLight.tsx": "cd906a7ddce5e29388fe52001a27d63fe54d4e0b2329b2a1c84f4ca5b4713b8e",
-    "app/src/App.tsx": "73dab80a85138b54ac51f2d1d7134cfec8d7282e72f330804999a8f2ee99a040",
+    "app/src/App.tsx": "5ed7b7cf33e2292726eb21e21cba69c7cf2aea9b172253334b20efbb142a640d",
     "app/src/BriefingCard.tsx": "74ddaa2fe32a3d7904eb3db62ecf77184ca4f4871d4d6d28168241d376f8523a",
     "app/src/CommandPalette.tsx": "3d22f297ab445d93ab62e9fbbe698ea76517b0aa90f6debcce8e35da770be767",
     "app/src/ContextRail.tsx": "557fc478d37c7f0a4d39d2e5ec581fed7140666b63817f24153f60115b7d6694",

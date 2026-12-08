@@ -1413,6 +1413,7 @@
   "pf.checkGit": "تحقق من وجود مستودع git",
   "pf.checkGit.found": "“{name}” مستودع git — فروع العمل معروضة الآن",
   "pf.pinned.noGit": "تم التثبيت. لا يوجد مستودع git هنا — بعد git init اختر ”تحقق من وجود مستودع git“",
+  "pf.pinned.already": "المجلد مثبّت هنا بالفعل — ها هو",
   "pane.kill.failed": "تعذّر حذف الجلسة ‎{name}‎",
   "pane.kill.noMultiplexer": "المُضاعِف غير مثبَّت — لم يتم حذف الجلسة",
   "connect.tmuxPick.delete": "حذف هذه الجلسة",
