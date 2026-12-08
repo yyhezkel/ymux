@@ -8186,3 +8186,9 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Why: after #127 Yossi's 7-column tmux table still had drifting bars, reversed multi-word cells, shifted ✅ rows and a stray mark past the last column. Root causes: inline-block spans (atomic to bidi) + V6 width table counting ✅ as 1.
   Files: app/src/textDirection.ts(+test: gridCells, splitSpansAtCells, detectRowLayout, RowDir ltr-grid), app/src/terminalInstance.ts (isolateGridCells/unisolateGridCells), app/src/unicodeIsolates.ts(+test: BMP/HIGH_EMOJI_WIDE), docs/vault/frontend-lib.md, docs/RTL-TEST.md, docs/DECISIONS.md
   Result: mechanism verified in a scratch page (real xterm 6 DOM renderer + the shipped modules, before/after); app compiles-untested until CI + a live table in ymux.
+
+[2026-12-08] Sidebar card "1" stuck after entering the session
+  Root cause: the card count comes from paneNotified (hook/OSC notification on the pane), which only focusPane cleared (mousedown in the pane). Entering a session from the sidebar sets activePaneId through handleSetActive, so the mark stayed; and focus never marked the notification read, so the Activity badge's unread count stayed too.
+  Fix: markPaneSeen(pid) on every activePaneId change (effect) and in focusPane: clears the mark + marks read the pane's (and the workspace-level) notifications (notifSeen.ts, pure, tested). The 2s auto-clear on the active pane marks read only when the window has focus.
+  Files: app/src/App.tsx, notifSeen.ts(+test), docs/vault/frontend-shell.md + lock.
+  Result: compiles-untested until CI + a live run. Not reproduced live: a needs-input/stuck Queue row also counts in the badge and is untouched by this fix (cleared by the next turn).

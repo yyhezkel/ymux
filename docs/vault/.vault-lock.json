@@ -218,7 +218,7 @@
   },
   "frontend-shell": {
     "app/src/AgentLight.tsx": "cd906a7ddce5e29388fe52001a27d63fe54d4e0b2329b2a1c84f4ca5b4713b8e",
-    "app/src/App.tsx": "bd1fbe1c7e870bb2bbc4319c9a3a66db084e175b6f6eed45f77ac8ea02275cb9",
+    "app/src/App.tsx": "e35ee79fdd2366c73928f39ae2c510b91eeeb76a78e2ff774f8fa480d1aa953e",
     "app/src/BriefingCard.tsx": "74ddaa2fe32a3d7904eb3db62ecf77184ca4f4871d4d6d28168241d376f8523a",
     "app/src/CommandPalette.tsx": "3d22f297ab445d93ab62e9fbbe698ea76517b0aa90f6debcce8e35da770be767",
     "app/src/ContextRail.tsx": "7299500f1d3ac02ce0b683f317eeb7d584c951c258433cba087b01f30da77ef9",
@@ -241,6 +241,7 @@
     "app/src/floatingWindow.tsx": "0b5843811789291de50f35007a3633cf378c4af905d75797b8001698a313d787",
     "app/src/icons.tsx": "73c22f387100db90b5ae976faf25939326c0ddc9fe61a0f8634864062d46a32f",
     "app/src/index.tsx": "0097a7d3e1003bb6d1e5b9ba89a0ee32c01102c70bea64ec5c87e5b0b0644da7",
+    "app/src/notifSeen.ts": "21d62cd54e5266ec97cfd4771c13417cf0367a540f7a057ca1db72c078ba830e",
     "app/src/paletteMatch.ts": "1308f8ea67d5d2d3813b51c87b36b93718559232dd007c23349ecda2dcaca004",
     "app/src/paneAgentState.ts": "a9781d4a705fa617eeacff5d40581e8ecdcbe49bea7a2cf2bb20399307af724e",
     "app/src/paneDrag.ts": "fbee1649b629dbf59ecd65aca186d7a5f8986254daa80a769ad8290d9dbf6e7f",
