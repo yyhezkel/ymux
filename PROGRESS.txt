@@ -8220,3 +8220,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Fix: CLI-only. New cli/src/agent_role.rs classifies the hook's sender from the process tree (Linux /proc, other unix one `ps`, Windows not walked -> Main): first claude within 4 levels = sender; `--agent-id` in its argv = teammate; another claude above = child. Non-main lifecycle hooks (session-start, user-prompt-submit, stop, stop-failure, session-end, notification) are silent-acked after the env gate. pre-tool-use untouched. Desktop owner-session latch from the design was dropped: it cannot tell a child from a new session after a crash without Y-2557.
   Files: app/src-tauri/cli/src/agent_role.rs (new, 8 tests), cli/src/main.rs, docs/vault/cli.md + lock, PROGRESS.txt
   Result: compiles-untested until CI; live check needs the new CLI on s5 (claude -p from the agent's Bash in a ymux pane -> brief unchanged).
+
+[2026-12-08] CI: Windows build is the default, macOS build is manual
+  Task: Yossi asked to stop the automatic mac build and build Windows by default.
+  Change: build-windows.yml now also runs on push to main (paths-ignore = ci-windows bookkeeping list; a newer main push cancels the older main run, tags never cancel). build-macos-intel.yml is workflow_dispatch only (no PR, no push to main). CLAUDE.md CI + Platforms sections updated.
+  Risk: nothing compiles the cfg(macos)/cfg(not(windows)) arms automatically any more; dispatch build-macos-intel.yml by hand when touching them or before a mac release.

@@ -13,14 +13,26 @@
 # uploads, it does not create a GitHub Release.
 name: build-windows
 
+# Runs on every push to main (the default build since 2026-12-08), on a v*
+# tag, and by hand. Bookkeeping-only pushes are skipped, same filter as
+# ci-windows. A newer push to main cancels the older main build; tag
+# builds are never cancelled.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - 'PROGRESS*.txt'
+      - 'FOLLOWUPS.md'
+      - 'FOLLOWUPS-ARCHIVE.md'
+      - 'BACKLOG.md'
+      - 'README*.md'
+      - '.claude/**'
 
 concurrency:
   group: build-windows-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 # Least privilege. No job here writes to the repo: publishing is manual
 # (docs/RELEASING.md) and nothing shells out to `gh` or `git push`.
@@ -62,8 +74,8 @@ jobs:
           targets: x86_64-unknown-linux-musl
 
       # shared-key, not the default job-derived key: GitHub scopes cache reads
-      # to the current branch plus the default branch. This workflow only runs
-      # on workflow_dispatch and v* tags, i.e. never on main, so every new
+      # to the current branch plus the default branch. This workflow used to
+      # run only on workflow_dispatch and v* tags, never on main, so every new
       # branch used to start stone cold -- measured 813s inside "Build release
       # bundles" on a cold run (32187049792) vs 420s warm (32193464505).
       # warm-rust-cache.yml populates this same key on main.
