@@ -30,6 +30,7 @@ covers:
   - app/src/NotificationCenter.tsx
   - app/src/AddonsWindow.tsx
   - app/src/SessionsOverviewWindow.tsx
+  - app/src/sessionsOverviewStore.ts
   - app/src/AddonsTab.tsx
   - app/src/YmuxToolsTab.tsx
   - app/src/ClaudeUsageIndicator.tsx
@@ -285,7 +286,7 @@ so they are managed per workspace, opened from the workspace's right-click menu 
 the Insights monitor's install prompt. **`YmuxToolsTab.tsx` (126)** is the same shape for
 skills. Both are self-contained specifically so they do not bloat `SettingsModal`.
 
-**`SessionsOverviewWindow.tsx` (~475)** — an EMPTY first list triggers
+**`SessionsOverviewWindow.tsx` (~740)** — an EMPTY first list triggers
 `workspace_ensure_connected` and one re-list (a never-connected SSH host answers `[]`,
 meaning "could not ask"); a failed connect shows as the list error, never as "no
 sessions". Row display names come from `sessionDisplay`
@@ -300,9 +301,7 @@ care about, so selection is the cost control. `pane_list_tmux_sessions` with
 rows — per row, or a whole directory group from its heading — and presses **Summarize
 selected (N)**; `sessions_overview_summarize` then runs in chunks of 10 and fills the status
 pill + summary column as it lands (10-30 s per chunk), with a spinner only on the rows in
-flight. The selection is per open (v1; per-host persistence is a BACKLOG item). A request
-counter drops a late answer after a refresh, so a stale summary never lands on a fresh row;
-exited (zellij) rows cannot be ticked — there is no running server to capture from. Rows group by `cwd ?? owner_cwd`, the unplaceable ones last under one "unknown
+flight. Exited (zellij) rows cannot be ticked — there is no running server to capture from. Rows group by `cwd ?? owner_cwd`, the unplaceable ones last under one "unknown
 folder" heading; the name column shows `label ?? auto_name ?? claude_title ?? name` with
 the raw name beneath. Row actions are props the window does not implement: **Open**
 (90.B: hands App the whole row — name, display name, `cwd ?? owner_cwd` — and App opens the
@@ -311,6 +310,22 @@ session on a screen of its own, a child workspace row in the tree; nothing here 
 disabled on zellij with the reason in the tooltip) and **Kill** (two clicks, the button
 re-arms after 3 s). Summaries are screen-derived content: rendered, never passed to
 `log.*` (Rule #1).
+
+**Nothing is lost on close (2026-12-08).** The component is always mounted (App renders it
+unconditionally; only its `<Show>` toggles), so closing drops only the transient row UI
+(armed Kill, inline rename) — the list, the selection, the scope and a running summarize
+all survive, and every open refreshes the list in place. Summaries live in
+**`sessionsOverviewStore.ts`**: `localStorage["ymux.sessions-overview.<root id>"]` =
+`name → { summary, at }`, keyed by the **machine** (App's `hostId` = `rootIdOf`), so a
+machine header, a folder header and the header button all see the same summaries; read
+drops anything older than 7 days or malformed, and each list prunes names that are gone.
+The status pill's "read from screen" label carries the age (`· 5m`, full time in the
+tooltip). A summarize run captures its workspace + machine and writes each chunk to that
+machine's store, so it finishes even if the dialog closes or another machine is opened
+(one run at a time across machines; spinners only on the machine it belongs to). The list
+call has its own request counter (`listReq`), bumped on close and machine change, so a
+late list never lands on the wrong machine. `overviewInFlight` (module signal, exported
+from this file) is the header button's badge — see `frontend-shell.md`.
 
 **Folder scope (2026-12-06).** Opened from a project-folder header (`is_folder ||
 is_project_root`), App passes `scopePath` (the header cwd) and `scopeSessionNames` (the
