@@ -297,7 +297,7 @@
   "settings.hooks.title": "Hooks של סוכן",
   "settings.hooks.enabled": "העבר בקשות הרשאה של סוכני AI דרך YMUX",
   "settings.hooks.policy_enabled": "השתמש במנוע מדיניות 3-מצבים (אוטומטי / שאל / חסום)",
-  "settings.hooks.policy_enabled.hint": "אישור אוטומטי לפקודות בטוחות, שאלה רק על מסוכנות (sudo, rm -rf …), וחסימה אוטומטית להרסניות (rm -rf /, mkfs …). כבה כדי לקבל כרטיס אישור לכל קריאת כלי.",
+  "settings.hooks.policy_enabled.hint": "אישור אוטומטי לפקודות בטוחות, שאלה רק על מסוכנות (sudo, rm -rf …), וחסימה אוטומטית להרסניות (rm -rf /, mkfs …). כבה כדי שלא ישאלו אותך אף פעם: כל קריאה רצה, ורק הרשימה המובנית של פקודות הרסניות (rm -rf /, mkfs …) עדיין נחסמת.",
   "settings.hooks.auto_install": "התקנת hooks אוטומטית בחיבור",
   "settings.hooks.auto_install.hint": "מריץ setup-hooks בשרת בזמן ה-bootstrap כך ששרת שזה עתה התחבר יתחיל לנתב בקשות הרשאה לכאן. ללא השפעה אם Claude Code לא מותקן שם.",
   "settings.hooks.custom_block": "דפוסי BLOCK מותאמים (אחד בשורה)",

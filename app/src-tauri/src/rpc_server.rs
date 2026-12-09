@@ -1818,8 +1818,15 @@ async fn dispatch(
                 // custom block/gate patterns ride along with the master
                 // switch. Desktop-side enforcement only — the CLI's static
                 // fallback (desktop unreachable) keeps the built-ins.
+                //
+                // `policy_enabled = false` means "never ask" (2026-12-09,
+                // Yossi): no approval card for any call, only the built-in
+                // Block list still denies (same fail-safe the daemon keeps
+                // under `none`). It used to mean the opposite, "a card for
+                // EVERY tool call", so turning the switch off to stop the
+                // prompts made every Bash/Edit wait on a card.
                 let hooks_cfg = &cfg.hooks;
-                if hooks_cfg.policy_enabled {
+                {
                     let tool_name = payload
                         .get("tool_name")
                         .and_then(|v| v.as_str())
@@ -1828,12 +1835,20 @@ async fn dispatch(
                         .get("tool_input")
                         .and_then(|ti| ti.get("command"))
                         .and_then(|c| c.as_str());
-                    let verdict = ymux_policy::evaluate_with(
-                        tool_name,
-                        bash_cmd,
-                        &hooks_cfg.custom_block,
-                        &hooks_cfg.custom_gate,
-                    );
+                    let verdict = if hooks_cfg.policy_enabled {
+                        ymux_policy::evaluate_with(
+                            tool_name,
+                            bash_cmd,
+                            &hooks_cfg.custom_block,
+                            &hooks_cfg.custom_gate,
+                        )
+                    } else {
+                        let mut v = ymux_policy::evaluate(tool_name, bash_cmd);
+                        if matches!(v.decision, ymux_policy::Decision::Gate) {
+                            v.decision = ymux_policy::Decision::Auto;
+                        }
+                        v
+                    };
                     crate::log_debug("RPC", &format!(
                         "feed.push: policy tool={} decision={:?} matched={:?} req_id={}",
                         tool_name, verdict.decision, verdict.matched, req_id

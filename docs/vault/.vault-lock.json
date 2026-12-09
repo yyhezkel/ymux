@@ -49,7 +49,7 @@
     "app/src-tauri/mcp/src/main.rs": "516d59fbf54a952563428476101be4681317e0c2828117ea3197ac15422a1cf8",
     "app/src-tauri/src/brief.rs": "39065fb5a2cfa6b1200fe51db1cf8a3d3f0d67824c56e07cb8f430133c747569",
     "app/src-tauri/src/context_store.rs": "e1defa15aa48e0e4775c6c28f18e68176823730773db703e64edfbd790b66559",
-    "app/src-tauri/src/rpc_server.rs": "376d99334f6090033b004da4ebe255387d60b9c1d1b887d73fc61c14edd9f53e"
+    "app/src-tauri/src/rpc_server.rs": "307d8f4669630bb83ba925069947c6c2c187039395cc17f271c013e45f5f3672"
   },
   "backend-sessions": {
     "app/src-tauri/src/bidi_filter.rs": "5471227b1a2caf8d7a3ad9c1034bd06159de3c6213834a3877abb097722b08e5",
