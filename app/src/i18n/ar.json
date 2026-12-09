@@ -297,7 +297,7 @@
   "settings.hooks.title": "خطافات الوكيل",
   "settings.hooks.enabled": "توجيه طلبات الإذن من وكلاء الذكاء الاصطناعي عبر YMUX",
   "settings.hooks.policy_enabled": "استخدام محرك السياسة ثلاثي الحالات (تلقائي / اسأل / احجب)",
-  "settings.hooks.policy_enabled.hint": "السماح تلقائيًا بالأوامر الآمنة، والسؤال فقط عن الخطيرة (sudo، rm -rf …)، والحجب التلقائي للمدمرة (rm -rf /، mkfs …). أوقفه لتلقّي بطاقة موافقة لكل استدعاء أداة.",
+  "settings.hooks.policy_enabled.hint": "السماح تلقائيًا بالأوامر الآمنة، والسؤال فقط عن الخطيرة (sudo، rm -rf …)، والحجب التلقائي للمدمرة (rm -rf /، mkfs …). أوقفه كي لا تُسأل أبدًا: يُنفَّذ كل استدعاء، ولا تُحجب إلا القائمة المدمجة للأوامر المدمرة (rm -rf /، mkfs …).",
   "settings.hooks.auto_install": "تثبيت الـ hooks تلقائيًا عند الاتصال",
   "settings.hooks.auto_install.hint": "تشغيل setup-hooks على الخادم أثناء التهيئة بحيث يبدأ الخادم المتصل حديثًا بتوجيه طلبات الإذن إلى هنا. بلا تأثير إذا لم يكن Claude Code مثبتًا هناك.",
   "settings.hooks.custom_block": "أنماط BLOCK مخصصة (واحد في كل سطر)",

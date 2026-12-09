@@ -8249,3 +8249,5 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Change: build-windows.yml now also runs on push to main (paths-ignore = ci-windows bookkeeping list; a newer main push cancels the older main run, tags never cancel). build-macos-intel.yml is workflow_dispatch only (no PR, no push to main). CLAUDE.md CI + Platforms sections updated.
   Risk: nothing compiles the cfg(macos)/cfg(not(windows)) arms automatically any more; dispatch build-macos-intel.yml by hand when touching them or before a mac release.
   Follow-up (same day): build-macos-intel.yml also runs on v* tags, so a release still builds and gates macOS.
+
+[2026-12-09] fix(hooks): policy_enabled=false now means never ask (Gate->Auto, built-in Block still denies) instead of an approval card on every tool call. Files: rpc_server.rs, i18n en/he/ar/ru hint, vault backend-rpc.md, DECISIONS. Result: pushed, CI pending.

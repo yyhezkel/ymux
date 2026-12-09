@@ -297,7 +297,7 @@
   "settings.hooks.title": "Agent hooks",
   "settings.hooks.enabled": "Pipe AI agent permission requests through YMUX",
   "settings.hooks.policy_enabled": "Use the 3-state policy engine (auto / ask / block)",
-  "settings.hooks.policy_enabled.hint": "Auto-allow safe commands, ask only for risky ones (sudo, rm -rf, …), and auto-block destructive ones (rm -rf /, mkfs, …). Turn off to get an approval card for every tool call.",
+  "settings.hooks.policy_enabled.hint": "Auto-allow safe commands, ask only for risky ones (sudo, rm -rf, …), and auto-block destructive ones (rm -rf /, mkfs, …). Turn off to never be asked: every call runs, and only the built-in destructive list (rm -rf /, mkfs …) is still blocked.",
   "settings.hooks.auto_install": "Auto-install hooks on connect",
   "settings.hooks.auto_install.hint": "Run setup-hooks on the remote during bootstrap so a freshly-connected server starts routing permission requests here. No-op if Claude Code isn't installed there.",
   "settings.hooks.custom_block": "Custom BLOCK patterns (one per line)",

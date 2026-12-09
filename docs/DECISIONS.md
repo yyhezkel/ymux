@@ -540,6 +540,15 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 
 ## Decided
 
+### 2026-12-09 — `hooks.policy_enabled` off means "never ask", not "a card for every call"
+- **Why (Yossi):** he switched the policy off to stop the approval prompts, and every tool call
+  then waited on a card. The hint said so, but nobody reads "off" as "block more". He ended up
+  deleting the hooks, which also took the Context Rail with them.
+- **What:** off now evaluates only the built-in lists and turns Gate into Auto, so no call ever
+  waits on a card. A built-in Block (`rm -rf /`, `mkfs`, …) still denies, the same fail-safe the
+  daemon keeps under `none` (2026-11-09). The "card for every call" mode is gone.
+- **Not changed:** bypass/acceptEdits already short-circuit to `allow` in the CLI before any RPC.
+
 ### 2026-12-08 — Agent children: pin `teammateMode: in-process` (option A); no pane adoption
 - **Context:** Claude Code can start three kinds of child agent: subagents, agent-team teammates, and `claude -p`. This was checked live on s5 with Claude Code 2.1.339. Inside tmux, `teammateMode: auto` or `tmux` splits the ymux-owned tmux window and sets window options. Split-pane teammates and `claude -p` children are separate sessions that inherit `YMUX_PANE_ID` and overwrite the pane's brief and light (bug Y-2693). Full write-up: `docs/AGENT-CHILDREN.md`.
 - **Options were:** (A) `setup-hooks` pins `teammateMode: "in-process"` when the key is absent; (B) adopt Claude's panes (model tmux panes inside a ymux pane, or launch teammates ourselves via `CLAUDE_CODE_TEAMMATE_COMMAND`); (C) leave the mode alone and only fix attribution.

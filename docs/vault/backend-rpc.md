@@ -146,7 +146,12 @@ and emits with `started_at` null. It shares the post-block early return with
 `notification`, outside the pane block, so it never becomes a FeedItem or toast.
 
 `feed.push` reads `settings::load_from_disk()` once per call (it used to re-read for
-the policy, the Block branch and Stop separately). With `blocking: true` it parks the caller on a
+the policy, the Block branch and Stop separately). A `pre-tool-use` runs `ymux-policy` first:
+Auto answers `allow`, Block answers `deny` (audit item + toast), only Gate falls through to a
+card. With `hooks.policy_enabled` off it never asks: it evaluates the built-in lists alone
+(no custom patterns) and turns Gate into Auto, so only a built-in Block still denies. Until
+2026-12-09 off skipped the policy and sent EVERY call to a card, which is the opposite of what
+anyone switching it off wanted. With `blocking: true` it parks the caller on a
 `tokio::sync::oneshot::Sender` held in `FeedStore.pending`, and `decide_feed` (shared
 with the Tauri `feed_decide` command, defined in `lib.rs`) is what wakes it. That is the
 allow/deny prompt loop. `decide_feed` goes through the pure `resolve_feed`, the one
