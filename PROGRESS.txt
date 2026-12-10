@@ -8278,3 +8278,6 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-10] fix(hooks): phone push only for Gate/Block; setup-hooks never downgrades the stamp
   files: app/src-tauri/cli/src/main.rs, app/src-tauri/cli/src/hooks.rs, docs/vault/cli.md, docs/vault/server-go.md, docs/DECISIONS.md
   result: compiles untested (CI-only builds); unit tests added
+[2026-12-10] fix(rename): a user-given workspace name beats session and Claude titles
+  files: ymux-types Workspace.name_is_user, lib.rs workspace_rename/update, App.tsx, paneTitle.ts, PaneView.tsx, PaneTabs.tsx, LayoutView.tsx, bindings/Workspace.ts, docs/vault/frontend-shell.md
+  result: compiles untested (CI-only builds)

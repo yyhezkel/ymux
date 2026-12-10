@@ -104,6 +104,7 @@ const META_KEYS = [
   "emoji",
   "tmux_session",
   "multi_agent",
+  "name_is_user",
 ] as const;
 
 /** The fields the daemon stores as named columns. */
@@ -448,6 +449,7 @@ export class WebBackend implements Backend {
       known_sessions: [],
       is_folder: m.is_folder === true,
       multi_agent: m.multi_agent === true,
+      name_is_user: m.name_is_user === true,
     };
   }
 
@@ -820,9 +822,15 @@ export class WebBackend implements Backend {
       await this.saveGroups(reorderGroups(this.groups, str(a.groupId), num(a.newIndex, 0)));
       return this.file();
     },
-    workspace_rename: (a) => this.mutate(str(a.workspaceId), () => ({ name: str(a.name) })),
+    // A user rename beats the automatic titles (lib.rs workspace_rename).
+    workspace_rename: (a) =>
+      this.mutate(str(a.workspaceId), (w) => this.body(w, str(a.name).trim()
+        ? { name: str(a.name).trim(), name_is_user: true }
+        : { name_is_user: false })),
     workspace_update: (a) =>
-      this.mutate(str(a.workspaceId), () => (typeof a.name === "string" && a.name ? { name: a.name } : {})),
+      this.mutate(str(a.workspaceId), (w) => (typeof a.name === "string" && a.name && a.name !== w.name
+        ? this.body(w, { name: a.name, name_is_user: true })
+        : {})),
     workspace_delete: async (a) => {
       // A row owns its subtree (lib.rs workspace_delete). Panes detach; the
       // tmux sessions are the caller's to kill, as on the desktop.

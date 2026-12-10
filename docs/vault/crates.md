@@ -140,6 +140,12 @@ create paths, not two.
 `is_project_root`. Serde-default false and skipped when false; no schema bump — an older
 build that drops it is re-healed by `flag_pinned_folders` on the next load.
 
+**`Workspace.name_is_user: bool`** (2026-12-10) records that the user named this workspace
+(`workspace_rename`, or a real name change in `workspace_update`). Then `name` beats the
+session's and Claude's automatic titles on the card and, on a one-pane screen, in the pane
+header. Serde-default false and skipped when false; an older build that drops it only falls
+back to the automatic titles.
+
 **`Workspace.tabs_mode: bool`** is worth reading the comment on. It renders the
 workspace's panes as a tab strip instead of a split grid — and it is a **flag, not a
 `LayoutNode::Tabs` variant**, deliberately. The `layout` tree is untouched by the mode:

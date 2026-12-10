@@ -275,7 +275,7 @@ task that idles unless a Local workspace exists; details in `backend-claude.md`.
 
 ## Spawning a shell
 
-`pane_connect` ([pane_connect@lib.rs:9484](../../app/src-tauri/src/lib.rs)) is the front door and takes
+`pane_connect` ([pane_connect@lib.rs:9496](../../app/src-tauri/src/lib.rs)) is the front door and takes
 a wide argument list because every connection mode funnels through it: `persistent`,
 `mode` (`default | tmux | plain | cmd | claude`), `cwd_override`, `cmd`, `claude_args`, `smart_bidi`,
 `tmux_session_name`, plus the credential arguments.
@@ -539,7 +539,11 @@ list command. The module owns what the picker never needed:
   writer (same shape as `workspace_set_claude_separate_account`, not a field on
   `workspace_update`). It refuses anything that is not a machine header — `!is_header`
   or `is_folder` or `is_project_root` returns before the mutate, with
-  "multi_agent belongs on the machine, not on a folder or a screen". `false` is elided
+  "multi_agent belongs on the machine, not on a folder or a screen".
+  **Names (2026-12-10):** `workspace_rename` trims the name and sets `name_is_user`; an
+  empty name keeps the old name and clears the flag. `workspace_update` sets the flag only
+  when the name it receives differs from the stored one (the edit modal sends it on every
+  Save). `false` is elided
   and `WORKSPACES_SCHEMA_VERSION` stays 4: an older build that drops a `true` just
   offers one agent. The connect wizard treats a chain with no machine ancestor as
   `multi_agent` false. `workspace_open_worktree` lost its "repo root → activate the root"

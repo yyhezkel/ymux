@@ -390,7 +390,9 @@ persist and would restart timers and re-fire guards (`rootIdOf`, `activeRootId` 
 - **`workspaceCardInfo()`** (Phase 91.E) — one `createMemo` for the whole tree, workspace id →
   `WorkspaceCardInfo { title, status: {kind, text}, cwd, agent, attention }`, passed to the
   Sidebar as `cardInfo` and read by the CARD rows (the Sidebar renders inside `<For>` and must
-  not create per-row memos). Title/cwd for a `tmux_session` row follow the live list of its
+  not create per-row memos). A workspace the user renamed (`name_is_user`, set by
+  `workspace_rename` and by a real name change in `workspace_update`) shows `w.name` as its
+  title, full stop. Otherwise title/cwd for a `tmux_session` row follow the live list of its
   root (`sessionDisplay(row)`, `cwd → owner_cwd`), else the root's `known_sessions`
   (`display`, `cwd`), else the row itself. Line-2 precedence, most urgent first: a blocking
   permission card → the text of an UNREAD notification (`notifications()` newest-first, by
@@ -544,8 +546,13 @@ and hydrated by `pane_briefs`.
 
 **`paneTitle.ts`** — `sessionDisplay` (label → auto_name → claude_title → name, Phase 91,
 shared by the strip, the overview and "Open") and the pane display-label precedence
-(`title → auto_title → workspace name → connection`), lifted out of PaneTabs so
-the tab strip, the Queue panel and the Briefing card call one function.
+(`title → user-set workspace name → auto_title → workspace name → connection`), lifted out
+of PaneTabs so the tab strip, the Queue panel, the Briefing card and the pane header
+(`PaneView`'s `headerLabel`, also the drag label) call one function. The user-set step is
+`ctx.userName` = `userNameOf(w)`: the workspace name when `name_is_user` AND the screen has
+exactly one pane (with several, each pane keeps its own title). Threaded as
+`workspaceUserName` through LayoutView / PaneTabs (2026-12-10: a rename used to lose to
+Claude's title). The web backend (`backend/web.ts`) carries `name_is_user` in `meta`.
 The OS window title uses a separate helper, `windowPaneName.ts` (`title → auto_title →
 described connection`, no workspace-name step; `App.tsx` falls back to `ws.name` on null).
 

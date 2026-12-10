@@ -465,6 +465,11 @@ pub struct Workspace {
     // to one agent until the flag is set again.
     #[serde(default, skip_serializing_if = "is_false")]
     pub multi_agent: bool,
+    // 2026-12-10: the user renamed this workspace (sidebar → Rename). Then
+    // `name` beats the session's and Claude's automatic titles on the card
+    // and in the pane header. Set and cleared only by `workspace_rename`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub name_is_user: bool,
 }
 
 /// Phase 91.C: a multiplexer session a root workspace has seen on its host.

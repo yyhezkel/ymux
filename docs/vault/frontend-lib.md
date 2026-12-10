@@ -118,7 +118,9 @@ request → code → approve on the desktop → redeem; `no-shell` = signed in w
   active workspace is per browser (localStorage) and is always a screen (`screenOrSelf`).
 - **The workspace tree** (Phase 115, F1) — the desktop's header / pinned folder / screen
   tree, same rules. The tree fields (`parent_id, cwd, is_folder, is_collapsed, sort_order,
-  group_id, color, emoji, tmux_session` — `META_KEYS`) travel in the row's opaque `meta`;
+  group_id, color, emoji, tmux_session, multi_agent, name_is_user` — `META_KEYS`) travel in
+  the row's opaque `meta`. `workspace_rename` sets `name_is_user` (clears it on an empty
+  name); `workspace_update` sets it only when the name really changes;
   `body()` splits a `Partial<Workspace>` into the daemon's columns and that object,
   `patch()` writes one row, `createRow()` POSTs a whole row (always with a `meta`, so the
   daemon's pre-F1 migration never touches it). `web/tree.ts` holds lib.rs's rules as pure
