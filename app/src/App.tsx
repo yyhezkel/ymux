@@ -21,7 +21,7 @@ import { RAIL_COLLAPSED_W } from "./contextModel";
 import { buildJumpRows, inQueue, queueStatus, QUEUE_BUCKET, whatsHappening, rowSinceMs, type QueueRow } from "./queueModel";
 import { STATUS_EMOJI } from "./QueueRow";
 import { shortenCwd } from "./cwdShort";
-import { paneLabel, sessionDisplay, type PaneNode } from "./paneTitle";
+import { paneLabel, sessionDisplay, userNameOf, type PaneNode } from "./paneTitle";
 import { windowPaneName } from "./windowPaneName";
 import { pathKey } from "./diffModel";
 import { bracketedPastePayload, type DiffSendResult, type DiffSendTarget } from "./diffNotes";
@@ -1453,7 +1453,7 @@ function App() {
           title: paneLabel(pane, {
             workspaceName: w.name,
             workspaceConnection: w.connection,
-            userName: w.name_is_user ? w.name : undefined,
+            userName: userNameOf(w),
           }),
           state: run?.state ?? "unknown",
           stateSince: run?.stateSince ?? null,
@@ -2338,7 +2338,7 @@ function App() {
       const name = paneLabel(node, {
         workspaceName: ws.name,
         workspaceConnection: ws.connection,
-        userName: ws.name_is_user ? ws.name : undefined,
+        userName: userNameOf(ws),
       });
       out.push({ paneId, label: `${out.length + 1}. ${name}`, isAgent: lights[paneId] != null });
     }
@@ -5321,7 +5321,7 @@ function App() {
                     notifiedPaneIds={paneNotified()}
                     panePulseEnabled={settings()?.notifications?.pane_pulse_on_activity ?? true}
                     workspaceName={ws().name}
-                    workspaceUserName={ws().name_is_user ? ws().name : undefined}
+                    workspaceUserName={userNameOf(ws())}
                     workspaceColor={ws().color ?? undefined}
                     workspaceEmoji={ws().emoji ?? undefined}
                     workspaceConnection={ws().connection ?? undefined}
@@ -5427,7 +5427,7 @@ function App() {
                     workspaceConnection={activeWs()?.connection ?? undefined}
                     workspaceCwd={activeWs()?.cwd ?? undefined}
                     workspaceName={activeWs()?.name}
-                    workspaceUserName={activeWs()?.name_is_user ? activeWs()?.name : undefined}
+                    workspaceUserName={userNameOf(activeWs())}
                     workspaceColor={activeWs()?.color ?? undefined}
                     workspaceEmoji={activeWs()?.emoji ?? undefined}
                     maximizedPaneId={maximizedPaneId()}

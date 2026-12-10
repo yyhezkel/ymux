@@ -549,8 +549,10 @@ shared by the strip, the overview and "Open") and the pane display-label precede
 (`title → user-set workspace name → auto_title → workspace name → connection`), lifted out
 of PaneTabs so the tab strip, the Queue panel, the Briefing card and the pane header
 (`PaneView`'s `headerLabel`, also the drag label) call one function. The user-set step is
-`ctx.userName`: the workspace name when `name_is_user`, threaded as `workspaceUserName`
-through LayoutView / PaneTabs (2026-12-10: a rename used to lose to Claude's title).
+`ctx.userName` = `userNameOf(w)`: the workspace name when `name_is_user` AND the screen has
+exactly one pane (with several, each pane keeps its own title). Threaded as
+`workspaceUserName` through LayoutView / PaneTabs (2026-12-10: a rename used to lose to
+Claude's title). The web backend (`backend/web.ts`) carries `name_is_user` in `meta`.
 The OS window title uses a separate helper, `windowPaneName.ts` (`title → auto_title →
 described connection`, no workspace-name step; `App.tsx` falls back to `ws.name` on null).
 
