@@ -35,6 +35,7 @@ func seedStore(t *testing.T, n int, step int64, end int64) *Store {
 			Docker: []DockerContainer{
 				{ID: "abc", Name: "web", CPUPct: 10, MemUsed: 2048, State: stateFor(i)},
 			},
+			DockerFresh: true, // every fixture tick is a docker tick
 		}
 		st.insert(snap)
 	}

@@ -8251,3 +8251,26 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Follow-up (same day): build-macos-intel.yml also runs on v* tags, so a release still builds and gates macOS.
 
 [2026-12-09] fix(hooks): policy_enabled=false now means never ask (Gate->Auto, built-in Block still denies) instead of an approval card on every tool call. Files: rpc_server.rs, i18n en/he/ar/ru hint, vault backend-rpc.md, DECISIONS. Result: pushed, CI pending.
+
+[2026-12-10 ~13:30 IST] ymux-server CPU: top-processes walk only while the Monitor is open (branch fix/sampler-top-walk-only-when-viewed)
+  Measured on s5 (2.19.0, 8 vCPU, ~620 processes, 34 containers): ymux-server ~8-12% of one core.
+  Per-second CPU sampling for 120s: spikes every ~10s carried an estimated three quarters of the daemon's CPU (cadence + syscall pattern, not a profile). strace: each
+  spike = one /proc/<pid>/stat + one /proc/stat read per process (gopsutil CPUPercent with the
+  boot-time cache off) = topProcesses, run every 2nd tick with includeTop=true regardless of viewers.
+  Only InsightsWindow.tsx reads `top`, and only while open.
+  Fix (sampler.go): process.EnableBootTimeCache(true) in NewSampler; Current() stamps viewedAt; the
+  ticker passes Viewed() (60s window) as includeTop; a sample without top drops lastTop; Top is
+  always [] not null (InsightsWindow calls top.slice()). Tests: TestViewedWindow,
+  TestSampleWithoutTopDropsCacheAndKeepsTopNonNil. Vault: server-go.md sampler paragraph.
+  Not done here (separate items): docker_samples stores carried-forward rows every tick (6x rows,
+  metrics.db 483MB on s5); topProcesses reports lifetime-average CPU%, not current.
+  Status: compiles-untested until CI; rebake of the server blobs still needed (CLAUDE.md "Rebaking").
+
+[2026-12-10 ~14:10 IST] ymux-server insights follow-ups (same branch, PR #146)
+  1. docker_samples: rows written only when the tick listed Docker (Snapshot.DockerFresh, store.dockerRows).
+     Carried-forward ticks stored 6x duplicate rows (s5: metrics.db 483MB, 4.7M rows). analytics.go
+     aggregates inside the table, so avg/max/uptime are unchanged; only N drops. Test fixture marks DockerFresh.
+  2. topProcesses: CPU% = delta of user+system since the previous walk (procPrev, procCPUPctFromDelta),
+     not gopsutil's lifetime average; first sighting falls back to lifetime. Name/RSS read only for top n.
+  Tests: TestProcCPUPctFromDelta, TestDockerRowsOnlyWhenFresh, TestTopProcessesWalk. Vault server-go.md.
+  Status: compiles-untested until CI; then rebake + live check on s5.

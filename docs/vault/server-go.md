@@ -954,7 +954,22 @@ host because Docker's `stats?stream=false` sleeps to compute its own CPU%. Phase
 `one-shot=true` and our own delta (`dockerCPUPrev`, package-level because `/docker`
 calls `dockerList()` live too), Docker only every 6th tick and `top` every 2nd, with
 the last result carried forward on the other ticks. The "sample slow" WARN stays as the
-regression alarm.
+regression alarm. **The top walk runs only while someone looks** (2026-12-10): only the
+Monitor reads `top`, yet the walk of every `/proc` entry ran every 10s around the clock and
+was an estimated three quarters of the daemon's CPU on a 600-process host. `Current()` stamps `viewedAt`; the
+ticker passes `Viewed()` (a read within `topViewWindow` = 60s) as `includeTop`, and a sample
+without it drops `lastTop` so the first viewed tick walks at once. `Top` is never nil — the
+Monitor calls `top.slice()` on the JSON. `NewSampler` also turns on gopsutil's
+`process.EnableBootTimeCache`: it is off by default, and `CPUPercent` then re-reads
+`/proc/stat` once per process.
+`topProcesses` reports CPU% as the delta since the previous walk (`procPrev`,
+package-level because `/processes` walks too; pure `procCPUPctFromDelta`), not gopsutil's
+lifetime average, which ranked long-lived idle processes above busy ones. A pid seen for
+the first time falls back to the lifetime value. Name and RSS are read only for the n
+returned. `docker_samples` rows are written only on ticks that listed Docker
+(`Snapshot.DockerFresh`); the carried-forward ticks used to store 6x duplicate rows
+(483MB `metrics.db` on a 34-container host). `analytics.go` reads averages and ratios
+inside that table, so they do not change; only its row count `N` drops.
 
 **`push/push.go`** — no Firebase, no FCM, no APNs. A paired device holds a long-lived
 WebSocket (`GET /api/v2/push/subscribe`) from an Android foreground service; the server
