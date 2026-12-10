@@ -76,11 +76,24 @@ func (s *Store) insert(snap *Snapshot) {
 		_, _ = tx.Exec(`INSERT INTO disk_samples (ts,mount,used,total) VALUES (?,?,?,?)`,
 			ts, d.Mount, d.Used, d.Total)
 	}
-	for _, c := range snap.Docker {
+	// Docker rows only when this tick listed Docker (every 6th): the other
+	// ticks carry the same list forward and would store exact duplicates.
+	// analytics.go reads averages and ratios inside docker_samples, so fewer
+	// identical rows do not change them.
+	for _, c := range dockerRows(snap) {
 		_, _ = tx.Exec(
 			`INSERT INTO docker_samples (ts,cid,name,cpu_pct,mem_used,state) VALUES (?,?,?,?,?,?)`,
 			ts, c.ID, c.Name, c.CPUPct, c.MemUsed, c.State)
 	}
+}
+
+// dockerRows is the containers to store for one tick: none unless the
+// sample listed Docker itself (Snapshot.DockerFresh).
+func dockerRows(snap *Snapshot) []DockerContainer {
+	if !snap.DockerFresh {
+		return nil
+	}
+	return snap.Docker
 }
 
 func load1(snap *Snapshot) float64 {

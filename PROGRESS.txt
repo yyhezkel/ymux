@@ -8265,3 +8265,12 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   Not done here (separate items): docker_samples stores carried-forward rows every tick (6x rows,
   metrics.db 483MB on s5); topProcesses reports lifetime-average CPU%, not current.
   Status: compiles-untested until CI; rebake of the server blobs still needed (CLAUDE.md "Rebaking").
+
+[2026-12-10 ~14:10 IST] ymux-server insights follow-ups (same branch, PR #146)
+  1. docker_samples: rows written only when the tick listed Docker (Snapshot.DockerFresh, store.dockerRows).
+     Carried-forward ticks stored 6x duplicate rows (s5: metrics.db 483MB, 4.7M rows). analytics.go
+     aggregates inside the table, so avg/max/uptime are unchanged; only N drops. Test fixture marks DockerFresh.
+  2. topProcesses: CPU% = delta of user+system since the previous walk (procPrev, procCPUPctFromDelta),
+     not gopsutil's lifetime average; first sighting falls back to lifetime. Name/RSS read only for top n.
+  Tests: TestProcCPUPctFromDelta, TestDockerRowsOnlyWhenFresh, TestTopProcessesWalk. Vault server-go.md.
+  Status: compiles-untested until CI; then rebake + live check on s5.

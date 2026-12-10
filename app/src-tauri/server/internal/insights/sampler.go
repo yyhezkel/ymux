@@ -58,6 +58,11 @@ type Snapshot struct {
 	NetRxBps uint64            `json:"-"`
 	NetTxBps uint64            `json:"-"`
 	Docker   []DockerContainer `json:"-"`
+
+	// DockerFresh is true when this sample listed Docker itself. Only then
+	// does the store write docker_samples rows: a carried-forward list is a
+	// copy of the last one, and storing it every tick wrote 6x the rows.
+	DockerFresh bool `json:"-"`
 }
 
 // ─── Sampler ────────────────────────────────────────────────────────────
@@ -152,8 +157,8 @@ func (s *Sampler) logDockerOnce() {
 // always a non-nil slice: the Monitor calls top.slice() on the JSON.
 //
 // Docker and top run every dockerEvery / topEvery calls; in between the
-// snapshot carries the previous result (so /current and the docker_samples
-// rows never go blank). Call 0 runs everything, which also covers the
+// snapshot carries the previous result (so /current never goes blank; the
+// store writes docker_samples rows only on the fresh ticks, see DockerFresh). Call 0 runs everything, which also covers the
 // pre-first-tick live fallback in Current().
 func (s *Sampler) Sample(includeTop bool) *Snapshot {
 	now := time.Now()
@@ -232,6 +237,7 @@ func (s *Sampler) Sample(includeTop bool) *Snapshot {
 		s.mu.Unlock()
 	}
 	snap.Docker = conts
+	snap.DockerFresh = doDocker
 	snap.DockerTotal = len(conts)
 	for _, c := range conts {
 		if c.State == "running" {
@@ -303,24 +309,85 @@ func (s *Sampler) computeNet(snap *Snapshot, now time.Time) {
 	snap.NetTxBps = aggTx
 }
 
+// procCPU is one process's CPU seconds (user+system) at the previous walk.
+type procCPU struct {
+	total float64
+	at    time.Time
+}
+
+// procPrev holds the previous walk's counters by pid, so topProcesses reports
+// CPU% over the time since that walk (what `top` shows). gopsutil's
+// CPUPercent is CPU time divided by process age — a lifetime average that
+// ranks a long-lived idle process above one that is busy right now.
+// Package-level because the ticker and GET /processes both walk.
+var (
+	procPrevMu sync.Mutex
+	procPrev   map[int32]procCPU
+)
+
+// procCPUPctFromDelta is CPU% between two readings, 100 = one full core.
+// ok is false when there is no usable delta (no time passed, or the counter
+// went back because the pid was reused). Pure — unit-tested.
+func procCPUPctFromDelta(prev procCPU, total float64, now time.Time) (pct float64, ok bool) {
+	dt := now.Sub(prev.at).Seconds()
+	if dt <= 0 || total < prev.total {
+		return 0, false
+	}
+	return round1((total - prev.total) / dt * 100), true
+}
+
+// topProcesses walks /proc once: one stat read per process for the CPU
+// counters, then the name and RSS only for the n it returns. A process seen
+// for the first time falls back to the lifetime average.
 func topProcesses(n int) []ProcInfo {
 	procs, err := process.Processes()
 	if err != nil {
 		return nil
 	}
-	out := make([]ProcInfo, 0, len(procs))
+	now := time.Now()
+	procPrevMu.Lock()
+	prev := procPrev
+	procPrevMu.Unlock()
+
+	type cand struct {
+		p   *process.Process
+		cpu float64
+	}
+	cur := make(map[int32]procCPU, len(procs))
+	cands := make([]cand, 0, len(procs))
 	for _, p := range procs {
-		cpuPct, _ := p.CPUPercent()
-		name, _ := p.Name()
+		t, err := p.Times()
+		if err != nil || t == nil {
+			continue // gone, or not readable
+		}
+		total := t.User + t.System
+		cur[p.Pid] = procCPU{total: total, at: now}
+		pct, ok := 0.0, false
+		if pv, had := prev[p.Pid]; had {
+			pct, ok = procCPUPctFromDelta(pv, total, now)
+		}
+		if !ok {
+			lifetime, _ := p.CPUPercent()
+			pct = round1(lifetime)
+		}
+		cands = append(cands, cand{p: p, cpu: pct})
+	}
+	procPrevMu.Lock()
+	procPrev = cur // also drops the pids that exited
+	procPrevMu.Unlock()
+
+	sort.Slice(cands, func(i, j int) bool { return cands[i].cpu > cands[j].cpu })
+	if len(cands) > n {
+		cands = cands[:n]
+	}
+	out := make([]ProcInfo, 0, len(cands))
+	for _, c := range cands {
+		name, _ := c.p.Name()
 		var rss uint64
-		if mi, err := p.MemoryInfo(); err == nil && mi != nil {
+		if mi, err := c.p.MemoryInfo(); err == nil && mi != nil {
 			rss = mi.RSS
 		}
-		out = append(out, ProcInfo{PID: p.Pid, Name: name, CPU: round1(cpuPct), RSS: rss})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CPU > out[j].CPU })
-	if len(out) > n {
-		out = out[:n]
+		out = append(out, ProcInfo{PID: c.p.Pid, Name: name, CPU: c.cpu, RSS: rss})
 	}
 	return out
 }
