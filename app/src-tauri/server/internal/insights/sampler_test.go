@@ -1,6 +1,9 @@
 package insights
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Current() must publish a snapshot on the fallback path and then serve the
 // cached pointer without re-sampling — the Phase 72.3 guarantee that /current
@@ -73,5 +76,39 @@ func TestSampleReusesLastDocker(t *testing.T) {
 	snap := s.Sample(false)
 	if snap.DockerTotal != 2 || snap.DockerRunning != 1 || len(snap.Docker) != 2 {
 		t.Fatalf("cached docker not carried forward: total=%d running=%d", snap.DockerTotal, snap.DockerRunning)
+	}
+}
+
+// The ticker walks /proc for the top list only while /current is being read.
+func TestViewedWindow(t *testing.T) {
+	s := NewSampler()
+	now := time.Now()
+	if s.Viewed(now) {
+		t.Fatal("a sampler nobody has read must not count as viewed")
+	}
+	s.last.Store(&Snapshot{}) // so Current serves the cache, not a live sample
+	s.Current()
+	if !s.Viewed(time.Now()) {
+		t.Fatal("Current must mark the sampler viewed")
+	}
+	if s.Viewed(time.Now().Add(topViewWindow + time.Second)) {
+		t.Fatal("viewed must expire after topViewWindow")
+	}
+}
+
+// A sample without the top list drops the cache (so the first viewed tick
+// walks at once) and still sends top as [] — the Monitor calls top.slice().
+func TestSampleWithoutTopDropsCacheAndKeepsTopNonNil(t *testing.T) {
+	s := NewSampler()
+	// Not a docker tick, and no forced docker list either.
+	s.calls = 1
+	s.lastDocker = []DockerContainer{}
+	s.lastTop = []ProcInfo{{PID: 1, Name: "stale"}}
+	snap := s.Sample(false)
+	if s.lastTop != nil {
+		t.Fatalf("lastTop should be dropped, got %v", s.lastTop)
+	}
+	if snap.Top == nil || len(snap.Top) != 0 {
+		t.Fatalf("Top should be an empty non-nil slice, got %#v", snap.Top)
 	}
 }

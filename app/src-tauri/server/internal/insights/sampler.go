@@ -80,10 +80,31 @@ type Sampler struct {
 	// last holds the freshest snapshot produced by the background ticker.
 	// /current serves it without blocking on live collection (Phase 72.3).
 	last atomic.Pointer[Snapshot]
+
+	// viewedAt is when /current was last read (unix nanoseconds, 0 = never).
+	// Only the Monitor reads the top list, so the ticker walks /proc for it
+	// only while a Monitor polled within topViewWindow (see Viewed).
+	viewedAt atomic.Int64
 }
 
 func NewSampler() *Sampler {
+	// gopsutil re-reads and parses /proc/stat for the boot time once PER
+	// PROCESS inside CPUPercent unless this cache is on (default off). With
+	// ~600 processes that doubled every /proc walk (top list + hygiene).
+	// The boot time does not change while we run.
+	process.EnableBootTimeCache(true)
 	return &Sampler{lastNet: map[string][2]uint64{}}
+}
+
+// topViewWindow is how long after the last /current read the ticker keeps
+// collecting the top list. The Monitor polls every 5s, so 60s covers a few
+// missed polls; after it, the /proc walk stops until the next read.
+const topViewWindow = 60 * time.Second
+
+// Viewed reports whether /current was read within topViewWindow of now.
+func (s *Sampler) Viewed(now time.Time) bool {
+	v := s.viewedAt.Load()
+	return v != 0 && now.Sub(time.Unix(0, v)) < topViewWindow
 }
 
 // Sub-cadences in Sample calls (5s ticker → docker every 30s, top every 10s).
@@ -99,6 +120,7 @@ const (
 // daemon "unreachable" (Phase 72.3 root cause: handleCurrent ran Sample(true)
 // synchronously). Falls back to one live sample only before the first tick.
 func (s *Sampler) Current() *Snapshot {
+	s.viewedAt.Store(time.Now().UnixNano())
 	if snap := s.last.Load(); snap != nil {
 		return snap
 	}
@@ -123,8 +145,11 @@ func (s *Sampler) logDockerOnce() {
 	}
 }
 
-// Sample collects one snapshot. includeTop adds the top-processes list
-// (slightly heavier — only done for on-demand /current, not stored ticks).
+// Sample collects one snapshot. includeTop adds the top-processes list, a
+// walk of every /proc entry: the ticker passes Viewed(), so the walk runs only
+// while a Monitor is open. A sample without it drops the cached list, so the
+// first viewed tick walks at once instead of serving a stale one. Top is
+// always a non-nil slice: the Monitor calls top.slice() on the JSON.
 //
 // Docker and top run every dockerEvery / topEvery calls; in between the
 // snapshot carries the previous result (so /current and the docker_samples
@@ -139,6 +164,9 @@ func (s *Sampler) Sample(includeTop bool) *Snapshot {
 	n := s.calls
 	s.calls++
 	doDocker := n%dockerEvery == 0 || s.lastDocker == nil
+	if !includeTop {
+		s.lastTop = nil
+	}
 	doTop := includeTop && (n%topEvery == 0 || s.lastTop == nil)
 	s.mu.Unlock()
 
@@ -222,6 +250,9 @@ func (s *Sampler) Sample(includeTop bool) *Snapshot {
 		s.mu.Lock()
 		snap.Top = s.lastTop
 		s.mu.Unlock()
+	}
+	if snap.Top == nil {
+		snap.Top = []ProcInfo{} // JSON [] not null: the Monitor calls top.slice()
 	}
 
 	// Timing self-diagnostic: if a sample is slow, log which phase ate the
@@ -321,9 +352,11 @@ func RunSampler(store *Store, sm *Sampler, interval time.Duration, stop <-chan s
 		case <-stop:
 			return
 		case <-tick.C:
-			// includeTop=true so the cached snapshot served by /current
-			// carries the top-processes list without a live (blocking) walk.
-			store.insert(sm.Sample(true))
+			// While a Monitor polls /current, the cached snapshot carries the
+			// top-processes list without a live (blocking) walk. With no
+			// viewer the /proc walk is skipped: nothing else reads the list,
+			// and it was an estimated three quarters of the daemon's CPU on a 600-process host.
+			store.insert(sm.Sample(sm.Viewed(time.Now())))
 		case <-sweep.C:
 			store.Sweep()
 		}
