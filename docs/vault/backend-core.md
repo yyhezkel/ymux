@@ -275,7 +275,7 @@ task that idles unless a Local workspace exists; details in `backend-claude.md`.
 
 ## Spawning a shell
 
-`pane_connect` ([pane_connect@lib.rs:9496](../../app/src-tauri/src/lib.rs)) is the front door and takes
+`pane_connect` ([pane_connect@lib.rs:9577](../../app/src-tauri/src/lib.rs)) is the front door and takes
 a wide argument list because every connection mode funnels through it: `persistent`,
 `mode` (`default | tmux | plain | cmd | claude`), `cwd_override`, `cmd`, `claude_args`, `smart_bidi`,
 `tmux_session_name`, plus the credential arguments.
@@ -577,9 +577,19 @@ list command. The module owns what the picker never needed:
   that session belongs to a plain pane that already holds it, and a row would attach a second
   client. One persist + one `workspaces:changed`, only when something was created; nothing
   is activated. Placement is
-  `pick_session_parent`: the deepest `is_project_root` descendant whose `cwd` contains the
-  session cwd (`path_is_within`, boundary-aware, `session_workspace_tests`), else the root —
-  it never pins a folder on the user's behalf. The frontend then attaches the row's single
+  `pick_session_parent`: the deepest header descendant (`is_project_root || is_folder`; a
+  pinned non-git folder counts since 2026-12-10) whose `cwd` contains the session cwd
+  (`path_is_within`, boundary-aware, `session_workspace_tests`), else the root — it never pins
+  a folder on the user's behalf. **Re-home (2026-12-10):** `rehome_session_row` moves a row
+  whose parent is the root itself into the folder `pick_session_parent` picks (clears
+  `sort_order`); a row already inside any folder is left alone, so a drag stays put.
+  `workspace_mirror_sessions` runs `rehome_session_rows` over every offered session before
+  creating (and persists when either changed); `workspace_open_session` re-homes the row it
+  re-activates. **Open from a folder (2026-12-10):** when `workspace_id` is itself a folder
+  header (`is_folder || is_project_root`, with a parent), `move_root_row_into` puts a
+  machine-level row (new or existing) under that folder. Before, such a row stayed on the
+  machine and only LOOKED nested (listed after the folder's rows); focus mode, which hides a
+  folder with no live rows, exposed it. The frontend then attaches the row's single
   pane; the current screen is never touched. `tmux_rename_session` also moves
   `tmux_session` on every row of the same host (`conn_same_host`) and re-persists.
 - **Rename is `tmux_rename_session` in lib.rs**, registered since 23.G and unused until now.

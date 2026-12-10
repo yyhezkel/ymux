@@ -22,6 +22,7 @@ import { buildJumpRows, inQueue, queueStatus, QUEUE_BUCKET, whatsHappening, rowS
 import { STATUS_EMOJI } from "./QueueRow";
 import { shortenCwd } from "./cwdShort";
 import { paneLabel, sessionDisplay, userNameOf, type PaneNode } from "./paneTitle";
+import { sessionFolder } from "./sessionScope";
 import { windowPaneName } from "./windowPaneName";
 import { pathKey } from "./diffModel";
 import { bracketedPastePayload, type DiffSendResult, type DiffSendTarget } from "./diffNotes";
@@ -2932,7 +2933,7 @@ function App() {
     await openSessionRow(wsId, {
       name: s.name,
       display: sessionDisplay(s),
-      cwd: s.cwd ?? s.owner_cwd ?? null,
+      cwd: sessionFolder(s),
     });
   };
 
@@ -2993,7 +2994,9 @@ function App() {
     ]);
     return rows
       .filter((r) => r.foreign?.kind !== "workspace" && !held.has(r.name))
-      .map((r) => ({ name: r.name, display: sessionDisplay(r), cwd: r.cwd ?? r.owner_cwd ?? null }));
+      // Where the session runs NOW (the overview's rule), so its row lands
+      // under the folder the user sees it in.
+      .map((r) => ({ name: r.name, display: sessionDisplay(r), cwd: sessionFolder(r) }));
   };
 
   const mirrorInFlight = new Set<string>();
