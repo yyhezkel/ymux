@@ -172,7 +172,11 @@ under `~/.local/bin`, or `grok` on `PATH`. The installed command is still
 `claude-hook`: Grok's stdin is camelCase plus Claude's snake_case aliases.
 `session_start_source` maps Grok's SessionStart `new` / `load` to `startup` /
 `resume` before `context.inject`; any other source, including Claude's own, passes
-through. `forward_hook_to_server` (main.rs) sends `canonical_tool_name`, so the
+through. `forward_hook_to_server` (main.rs) runs only when `should_forward_to_phones`
+says so: the built-in policy (`ymux_policy::evaluate`) returns Gate or Block. An Auto
+call never waits on the desktop, so a phone push for it was an approval prompt with
+nothing behind it, on every Bash / Write / Edit in `default` / `plan` mode. Custom gate
+patterns are desktop-only and do not reach phones. It sends `canonical_tool_name`, so the
 daemon's Bash-only Block half still sees a shell wipe. The card title keeps the
 name Grok sent. Backup and temp files take the real filename (`ymux.json.bak…`),
 not a hardcoded `settings.json`.
@@ -224,6 +228,13 @@ on `~/.winmux/bin/winmux` (exists, runs, has no `last.env` fallback) and a 1.5.0
 Because the bootstrap runs `setup-hooks --source bundled` for claude and for grok on **every connect**, this is
 what makes every migrated install converge on the current CLI with no user action. The
 same rule rewrites an entry missing the spec's `timeout` (`ymux_entry_has_timeout`).
+
+**No downgrade (2026-12-10).** Without `--force`, a spec whose `ymux_hooks_version` is
+older than the installed `ymux_meta.hooks_version` (`version_is_older`, dotted numeric)
+writes nothing and returns `Done { unchanged: true }` with the installed version. A dry
+run reports every spec event as already present. Why: an older desktop uploads its older
+CLI on connect, and that CLI's bundled spec re-stamped a newer install back down after
+every "Update hooks". The banner's update passes `--force`, so it still installs.
 
 **Events dropped from the spec are pruned (`prune_dropped_events`).** The install loop visits
 spec events only, so `apply_to_settings` first removes our hook commands (`is_ymux_command`,

@@ -540,6 +540,12 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 
 ## Decided
 
+### 2026-12-10 — Phones get a hook push only for Gate/Block; setup-hooks never downgrades
+- **Why (Yossi):** approval prompts "every second", and "Update hooks" on s5 came back as old after the next connect.
+- **What 1:** the CLI forwards a pre-tool-use to ymux-server (phone push) only when the built-in policy says Gate or Block. Auto calls (most Bash / Write / Edit in `default` / `plan` mode) no longer push. Custom gate patterns are desktop-only and do not reach phones; accepted.
+- **What 2:** `setup-hooks` without `--force` never writes an older spec over a newer `ymux_meta.hooks_version`. Seen live on s5: 1.8.0 at 13:46, re-stamped to 1.6.0 at 13:55 by the connect-time `--source bundled` run of an older uploaded CLI.
+- **Deferred:** bootstrap still replaces the remote CLI on any sha mismatch, so an older desktop keeps uploading its older CLI. Making builds comparable (`ymux --version` with the bundled hooks version) is a follow-up.
+
 ### 2026-12-09 — `hooks.policy_enabled` off means "never ask", not "a card for every call"
 - **Why (Yossi):** he switched the policy off to stop the approval prompts, and every tool call
   then waited on a card. The hint said so, but nobody reads "off" as "block more". He ended up

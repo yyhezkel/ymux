@@ -689,6 +689,26 @@ fn assignment_rest(line: &str, key: &str) -> bool {
 /// `~/.ymux/cache/hooks/` (or fetched from a raw.githubusercontent URL
 /// that hasn't been re-published yet) can predate the rename, and an
 /// unexpanded placeholder would be handed to the shell verbatim.
+/// `a < b` for dotted numeric versions ("1.6.0" < "1.8.0"). A part that is
+/// not a number counts as 0, so a garbled stamp never blocks an install.
+pub(crate) fn version_is_older(a: &str, b: &str) -> bool {
+    let parts = |v: &str| -> Vec<u64> {
+        v.trim()
+            .trim_start_matches('v')
+            .split('.')
+            .map(|p| p.parse().unwrap_or(0))
+            .collect()
+    };
+    let (x, y) = (parts(a), parts(b));
+    for i in 0..x.len().max(y.len()) {
+        let (p, q) = (*x.get(i).unwrap_or(&0), *y.get(i).unwrap_or(&0));
+        if p != q {
+            return p < q;
+        }
+    }
+    false
+}
+
 fn expand_command(cmd: &str, exe_path: &str) -> String {
     cmd.replace("${YMUX_BIN}", exe_path)
         .replace("${WINMUX_BIN}", exe_path)
@@ -718,6 +738,39 @@ fn apply_to_settings(
     }
     if !root.get("hooks").is_some_and(|h| h.is_object()) {
         root["hooks"] = json!({});
+    }
+
+    // 2026-12-10: never downgrade. The desktop runs `setup-hooks --source
+    // bundled` on every connect, so an older CLI (uploaded by an older
+    // desktop) used to re-stamp a newer install with its own older version,
+    // and the "hooks outdated" banner came back after every update. A newer
+    // install wins unless the caller passes --force.
+    if !force {
+        let installed = root["ymux_meta"]
+            .get("hooks_version")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        if let Some(installed) = installed {
+            if version_is_older(&spec.ymux_hooks_version, &installed) {
+                let events: Vec<String> = spec.events.keys().cloned().collect();
+                if dry {
+                    return AgentStatus::DryRun {
+                        would_register: vec![],
+                        path: path.to_path_buf(),
+                        already_present: events,
+                        would_remove: vec![],
+                    };
+                }
+                return AgentStatus::Done {
+                    registered: vec![],
+                    backup: None,
+                    path: path.to_path_buf(),
+                    unchanged: true,
+                    hooks_version: Some(installed),
+                    removed: vec![],
+                };
+            }
+        }
     }
 
     // In memory only until the write below; a dry run reports it and stops.
@@ -1669,6 +1722,41 @@ mod tests {
         assert_eq!(after["theme"], json!("dark"), "the rest of the file survives");
         assert!(no_tmp_left(&dir));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    // 2026-12-10: an older CLI's bundled spec must not re-stamp a newer
+    // install. That re-stamp ran on every connect and undid "Update hooks".
+    #[test]
+    fn an_older_spec_does_not_downgrade_a_newer_install() {
+        let (dir, settings, exe) = settings_dir("no-downgrade");
+        let spec = bundled_claude_spec();
+        let _ = apply_to_settings(&dir, &settings, &exe, &spec, false, false);
+        let mut root = read_json(&settings);
+        root["ymux_meta"]["hooks_version"] = json!("99.0.0");
+        fs::write(&settings, serde_json::to_string(&root).expect("json")).expect("write");
+        let before = fs::read_to_string(&settings).expect("read");
+
+        let status = apply_to_settings(&dir, &settings, &exe, &spec, false, false);
+        let AgentStatus::Done { unchanged, hooks_version, .. } = status else {
+            panic!("expected Done, got {status:?}");
+        };
+        assert!(unchanged);
+        assert_eq!(hooks_version.as_deref(), Some("99.0.0"));
+        assert_eq!(fs::read_to_string(&settings).expect("read"), before, "nothing written");
+
+        // --force is the explicit way back down.
+        let _ = apply_to_settings(&dir, &settings, &exe, &spec, false, true);
+        assert_eq!(read_json(&settings)["ymux_meta"]["hooks_version"], json!(spec.ymux_hooks_version));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn version_is_older_compares_numerically() {
+        assert!(version_is_older("1.6.0", "1.8.0"));
+        assert!(version_is_older("1.9.0", "1.10.0"));
+        assert!(!version_is_older("1.8.0", "1.8.0"));
+        assert!(!version_is_older("1.8.0", "1.6.0"));
+        assert!(version_is_older("1.8", "1.8.1"));
     }
 
     // This one fails on the old plain `fs::write`, which writes THROUGH a
