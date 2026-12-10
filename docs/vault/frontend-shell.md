@@ -364,8 +364,7 @@ persist and would restart timers and re-fire guards (`rootIdOf`, `activeRootId` 
   null)` → **`reachable = rows.length > 0 || !sessionBound`** (a cold password-auth host
   answers an EMPTY list, not an error — the `restoreSessions` precedent — so it greys
   nothing) → `sessionLists[rootId]` → `workspace_remember_sessions(root, …)` (the root's
-  memory) → `workspace_mirror_sessions(root, candidates)`, rows that already exist included
-  (the backend skips them for creation and re-homes them). The `cwd` it offers is
+  memory) → `workspace_mirror_sessions(root, candidates)`. The `cwd` it offers is
   `sessionFolder(r)` (pane cwd → Claude cwd → start cwd → owner cwd), the overview's rule,
   and Open sends the same. **`mirrorCandidates`** drops
   `foreign.kind === "workspace"` rows and every name one of our own panes holds —

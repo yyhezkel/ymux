@@ -3069,9 +3069,10 @@ function App() {
       } catch (e) {
         log.warn("workspace_remember_sessions failed", e);
       }
-      // Rows that already exist go too: the backend skips them for creation
-      // and moves a machine-level one into its folder (2026-12-10).
-      const candidates = mirrorCandidates(rows);
+      const carried = new Set(
+        file().workspaces.map((w) => w.tmux_session).filter((n): n is string => !!n),
+      );
+      const candidates = mirrorCandidates(rows).filter((c) => !carried.has(c.name));
       if (candidates.length === 0) return;
       try {
         const f = await backend.call<WorkspacesFile>("workspace_mirror_sessions", {

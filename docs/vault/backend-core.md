@@ -585,7 +585,11 @@ list command. The module owns what the picker never needed:
   `sort_order`); a row already inside any folder is left alone, so a drag stays put.
   `workspace_mirror_sessions` runs `rehome_session_rows` over every offered session before
   creating (and persists when either changed); `workspace_open_session` re-homes the row it
-  re-activates. The frontend then attaches the row's single
+  re-activates. **Open from a folder (2026-12-10):** when `workspace_id` is itself a folder
+  header (`is_folder || is_project_root`, with a parent), `move_root_row_into` puts a
+  machine-level row (new or existing) under that folder. Before, such a row stayed on the
+  machine and only LOOKED nested (listed after the folder's rows); focus mode, which hides a
+  folder with no live rows, exposed it. The frontend then attaches the row's single
   pane; the current screen is never touched. `tmux_rename_session` also moves
   `tmux_session` on every row of the same host (`conn_same_host`) and re-persists.
 - **Rename is `tmux_rename_session` in lib.rs**, registered since 23.G and unused until now.

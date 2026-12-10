@@ -7105,6 +7105,19 @@ pub(crate) fn rehome_session_row(
     false
 }
 
+/// Move `row_id` under `folder` when the row sits directly on the machine
+/// row. A row the user already placed inside a folder stays where it is.
+pub(crate) fn move_root_row_into(file: &mut WorkspacesFile, root_id: &str, row_id: &str, folder: &str) -> bool {
+    match file.workspaces.iter_mut().find(|w| w.id == row_id) {
+        Some(row) if row.parent_id.as_deref() == Some(root_id) && row_id != folder => {
+            row.parent_id = Some(folder.to_string());
+            row.sort_order = None;
+            true
+        }
+        _ => false,
+    }
+}
+
 /// `rehome_session_row` for every live session that already has a row on
 /// this host. Returns how many rows moved.
 pub(crate) fn rehome_session_rows(
@@ -7210,14 +7223,25 @@ fn workspace_open_session(
             .iter()
             .find(|w| w.id == root_id)
             .and_then(|w| w.connection.clone());
-        if let Some(existing) = session_row_on_host(&file, &conn, &session_name) {
+        // 2026-12-10: opened from a folder's sessions window → the row goes
+        // into THAT folder. The cwd match alone left it on the machine row,
+        // where it only looked "under" the folder until focus mode hid it.
+        let from_folder = file
+            .workspaces
+            .iter()
+            .find(|w| w.id == workspace_id && w.parent_id.is_some() && (w.is_folder || w.is_project_root))
+            .map(|w| w.id.clone());
+        let row_id = if let Some(existing) = session_row_on_host(&file, &conn, &session_name) {
             rehome_session_row(&mut file, &root_id, &existing, cwd.as_deref());
-            file.active_workspace_id = Some(existing);
+            existing
         } else {
-            let id = push_session_row(&mut file, &root_id, &session_name, &display_name, cwd);
-            file.active_workspace_id = Some(id);
             created = true;
+            push_session_row(&mut file, &root_id, &session_name, &display_name, cwd)
+        };
+        if let Some(folder) = from_folder {
+            move_root_row_into(&mut file, &root_id, &row_id, &folder);
         }
+        file.active_workspace_id = Some(row_id);
     }
     persist(&state)?;
     if created {
@@ -15252,6 +15276,16 @@ mod session_mirror_tests {
         assert_eq!(parent_of(&f, "row-dev").as_deref(), Some("app"));
         // Already in a folder: a second pass is a no-op, so no write per poll.
         assert_eq!(rehome_session_rows(&mut f, "srv", &[input("dev", None, Some("/srv/app/src"))]), 0);
+    }
+
+    #[test]
+    fn open_from_a_folder_moves_a_machine_row_into_it_but_not_a_placed_one() {
+        let mut f = with_plain_folder(file());
+        assert!(super::move_root_row_into(&mut f, "srv", "row-dev", "notes"));
+        assert_eq!(parent_of(&f, "row-dev").as_deref(), Some("notes"));
+        // Now inside a folder: opening it from another folder leaves it there.
+        assert!(!super::move_root_row_into(&mut f, "srv", "row-dev", "app"));
+        assert_eq!(parent_of(&f, "row-dev").as_deref(), Some("notes"));
     }
 
     #[test]
