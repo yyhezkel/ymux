@@ -109,6 +109,8 @@ interface Props {
   // Phase 23.I: workspace name. PaneView's header falls back to it
   // when the pane has no user-set title.
   workspaceName?: string;
+  /** The workspace name when the user set it; beats Claude's title. */
+  workspaceUserName?: string;
   // Phase 31: workspace identity. Threaded through to PaneView so each
   // pane can compute its effective identity (own override falls back
   // to the workspace's value).
@@ -214,6 +216,7 @@ function LeafPane(props: { all: Props; pane: Extract<LayoutNode, { kind: "pane" 
           workspaceConnection={props.all.workspaceConnection}
           workspaceCwd={props.all.workspaceCwd}
           workspaceName={props.all.workspaceName}
+          workspaceUserName={props.all.workspaceUserName}
           workspaceColor={props.all.workspaceColor}
           workspaceEmoji={props.all.workspaceEmoji}
           isActive={isActive()}

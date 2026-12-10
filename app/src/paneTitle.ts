@@ -7,10 +7,17 @@ export type PaneNode = Extract<LayoutNode, { kind: "pane" }>;
 
 export function paneLabel(
   pane: PaneNode,
-  ctx: { workspaceName?: string; workspaceConnection?: Connection | null },
+  ctx: {
+    workspaceName?: string;
+    workspaceConnection?: Connection | null;
+    /** The workspace name when the user set it (`name_is_user`). It beats
+     *  Claude's `auto_title`; only a pane's own manual title beats it. */
+    userName?: string;
+  },
 ): string {
   return (
     pane.title
+    ?? ctx.userName
     ?? pane.auto_title
     ?? ctx.workspaceName
     ?? (pane.connection

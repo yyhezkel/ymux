@@ -6116,8 +6116,11 @@ fn workspace_update(
             .find(|w| w.id == workspace_id)
             .ok_or_else(|| format!("no workspace {workspace_id}"))?;
         if let Some(n) = name {
-            if !n.is_empty() {
+            // The edit modal sends the name on every Save; only a real
+            // change is a user rename (see `workspace_rename`).
+            if !n.is_empty() && n != ws.name {
                 ws.name = n;
+                ws.name_is_user = true;
             }
         }
         if let Some(c) = color {
@@ -8109,7 +8112,13 @@ fn workspace_rename(
     {
         let mut file = state.workspaces.lock().map_err(|e| e.to_string())?;
         if let Some(ws) = file.workspaces.iter_mut().find(|w| w.id == workspace_id) {
-            ws.name = name;
+            // A user rename beats the automatic titles (session label,
+            // Claude's title). An empty name hands the title back to them.
+            let name = name.trim().to_string();
+            ws.name_is_user = !name.is_empty();
+            if !name.is_empty() {
+                ws.name = name;
+            }
         }
     }
     persist(&state)?;

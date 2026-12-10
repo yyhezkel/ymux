@@ -1453,6 +1453,7 @@ function App() {
           title: paneLabel(pane, {
             workspaceName: w.name,
             workspaceConnection: w.connection,
+            userName: w.name_is_user ? w.name : undefined,
           }),
           state: run?.state ?? "unknown",
           stateSince: run?.stateSince ?? null,
@@ -2334,7 +2335,11 @@ function App() {
     for (const paneId of collectPanes(ws.layout)) {
       const node = findPane(ws.layout, paneId);
       if (!node || paneKindOf(node) !== "terminal" || !connected.has(paneId)) continue;
-      const name = paneLabel(node, { workspaceName: ws.name, workspaceConnection: ws.connection });
+      const name = paneLabel(node, {
+        workspaceName: ws.name,
+        workspaceConnection: ws.connection,
+        userName: ws.name_is_user ? ws.name : undefined,
+      });
       out.push({ paneId, label: `${out.length + 1}. ${name}`, isAgent: lights[paneId] != null });
     }
     return out;
@@ -3221,7 +3226,11 @@ function App() {
         const root = wss.find((x) => x.id === rootId);
         const liveRow = lists[rootId]?.rows.find((r) => r.name === w.tmux_session) ?? null;
         const known = (root?.known_sessions ?? []).find((k) => k.name === w.tmux_session) ?? null;
-        title = liveRow ? sessionDisplay(liveRow) : (known?.display ?? w.name);
+        // A name the user gave (sidebar → Rename) beats the session's and
+        // Claude's automatic titles.
+        title = w.name_is_user
+          ? w.name
+          : liveRow ? sessionDisplay(liveRow) : (known?.display ?? w.name);
         cwd = liveRow?.cwd ?? liveRow?.owner_cwd ?? known?.cwd ?? w.cwd ?? null;
       }
       const rows = (rowsByWs.get(w.id) ?? []).sort((a, b) => {
@@ -5312,6 +5321,7 @@ function App() {
                     notifiedPaneIds={paneNotified()}
                     panePulseEnabled={settings()?.notifications?.pane_pulse_on_activity ?? true}
                     workspaceName={ws().name}
+                    workspaceUserName={ws().name_is_user ? ws().name : undefined}
                     workspaceColor={ws().color ?? undefined}
                     workspaceEmoji={ws().emoji ?? undefined}
                     workspaceConnection={ws().connection ?? undefined}
@@ -5417,6 +5427,7 @@ function App() {
                     workspaceConnection={activeWs()?.connection ?? undefined}
                     workspaceCwd={activeWs()?.cwd ?? undefined}
                     workspaceName={activeWs()?.name}
+                    workspaceUserName={activeWs()?.name_is_user ? activeWs()?.name : undefined}
                     workspaceColor={activeWs()?.color ?? undefined}
                     workspaceEmoji={activeWs()?.emoji ?? undefined}
                     maximizedPaneId={maximizedPaneId()}

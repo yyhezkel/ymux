@@ -4,6 +4,7 @@ import { Portal } from "solid-js/web";
 import { backend } from "./backend";
 import type { BoundSession, Connection, KillSessionOutcome, LayoutNode, TargetSessionState, TmuxSessionInfo, RtlProfileKind } from "./types";
 import { describeConnection, effectiveIdentity, isLocalConn, isRemoteConn, isRemoteEffective, paneCaps, profileFor } from "./types";
+import { paneLabel } from "./paneTitle";
 import type { TerminalInstance } from "./terminalInstance";
 import { t } from "./i18n";
 import { connectCommands, grokResumeCommand, type AgentId, type ConnectCommand } from "./codingAgents";
@@ -93,6 +94,8 @@ interface Props {
   // when the user hasn't set a pane-specific title, replacing the
   // noisy "ssh user@host:port" auto-label.
   workspaceName?: string;
+  /** The workspace name when the user set it; beats Claude's title. */
+  workspaceUserName?: string;
   // Phase 31: the workspace's identity, used to compute the effective
   // pane identity (pane override falls back to these). Drives the
   // pane header border + emoji prefix and the rename dialog's
@@ -822,6 +825,14 @@ export function PaneView(p: Props) {
   const effectiveConn = (): Connection | null =>
     p.pane.connection ?? p.workspaceConnection ?? null;
   const isSshPane = () => isRemoteConn(effectiveConn());
+  // The header's name: the shared precedence in paneTitle.ts (pane title →
+  // user-set workspace name → Claude's title → workspace name → connection).
+  const headerLabel = () =>
+    paneLabel(p.pane, {
+      workspaceName: p.workspaceName,
+      workspaceConnection: p.workspaceConnection,
+      userName: p.workspaceUserName,
+    });
 
   // Phase 49-A: turn one dropped file path into a string suitable for
   // pty_write. SSH workspaces uploaded via SFTP; the returned remote
@@ -1348,15 +1359,7 @@ export function PaneView(p: Props) {
           // surface (was just the title span — too small to hit).
           // startPaneDrag is left-button-only and bails on interactive
           // children (buttons / .pane-btn), so their clicks keep working.
-          const label =
-            p.pane.title
-              ?? p.pane.auto_title
-              ?? p.workspaceName
-              ?? (p.pane.connection
-                ? describeConnection(p.pane.connection)
-                : p.workspaceConnection
-                  ? describeConnection(p.workspaceConnection)
-                  : p.pane.pane_id);
+          const label = headerLabel();
           startPaneDrag(p.pane.pane_id, label, e);
         }}
       >
@@ -1386,16 +1389,7 @@ export function PaneView(p: Props) {
           {/* Phase 81: auto_title = Claude-derived session title (stop
               hook). Sits between the manual title and the workspace
               name — manual always wins. */}
-          <TechText text={
-            p.pane.title
-              ?? p.pane.auto_title
-              ?? p.workspaceName
-              ?? (p.pane.connection
-                ? describeConnection(p.pane.connection)
-                : p.workspaceConnection
-                  ? describeConnection(p.workspaceConnection)
-                  : "—")
-          } />
+          <TechText text={headerLabel()} />
         </span>
         <Show when={p.statusText}>
           <span class="pane-status-text">{p.statusText}</span>

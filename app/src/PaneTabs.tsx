@@ -21,6 +21,7 @@ interface Props {
   notifiedPaneIds: Set<string>;
   panePulseEnabled: boolean;
   workspaceName?: string;
+  workspaceUserName?: string;
   workspaceColor?: string;
   workspaceEmoji?: string;
   workspaceConnection?: Connection;
@@ -53,6 +54,7 @@ export function PaneTabs(p: Props) {
     paneLabel(pane, {
       workspaceName: p.workspaceName,
       workspaceConnection: p.workspaceConnection,
+      userName: p.workspaceUserName,
     });
 
   // Precedence mirrors the sidebar's two-tier dot (Sidebar.tsx
