@@ -368,6 +368,19 @@ fn read_server_token() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// Whether a pre-tool-use should reach paired phones. Only a call the
+/// built-in policy would stop on (Gate or Block) does. An Auto call never
+/// waits on the desktop, so a phone push for it is an approval prompt with
+/// nothing behind it, and in `default` / `plan` mode that was every Bash,
+/// Write and Edit. Custom gate patterns live on the desktop only, so they do
+/// not reach phones (docs/DECISIONS.md, 2026-12-10).
+fn should_forward_to_phones(tool_name: &str, bash_command: Option<&str>) -> bool {
+    !matches!(
+        ymux_policy::evaluate(tool_name, bash_command).decision,
+        ymux_policy::Decision::Auto
+    )
+}
+
 /// B path (Phase 77 push): fire-and-forget POST of a desktop-origin hook to the
 /// LOCAL ymux-server (127.0.0.1:7879) so paired phones get a push. The desktop
 /// stays the decision authority in this stage. Best-effort over a raw TCP HTTP
@@ -3324,7 +3337,15 @@ async fn real_main() -> ExitCode {
             // LOCAL ymux-server so paired phones get a push. Fire-and-forget —
             // the desktop stays the decision authority; a failure never affects
             // the blocking desktop call below (A path untouched).
-            if subcommand == "pre-tool-use" {
+            let forward_bash = payload
+                .get("tool_input")
+                .and_then(|ti| ti.get("command"))
+                .and_then(|c| c.as_str());
+            let forward_tool = payload
+                .get("tool_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if subcommand == "pre-tool-use" && should_forward_to_phones(forward_tool, forward_bash) {
                 let rid = request_id.clone();
                 let pid = pane_id.clone().unwrap_or_default();
                 let ttl = title.clone();
@@ -4018,5 +4039,23 @@ mod hook_fallback_tests {
             assert_eq!(static_fallback_decision(&bash("rm -rf /"), answered).0, "deny");
             assert_eq!(static_fallback_decision(&bash("ls -la"), answered).0, "allow");
         }
+    }
+}
+
+#[cfg(test)]
+mod phone_forward_tests {
+    use super::should_forward_to_phones;
+
+    #[test]
+    fn a_safe_call_does_not_reach_phones() {
+        assert!(!should_forward_to_phones("Bash", Some("ls -la")));
+        assert!(!should_forward_to_phones("Edit", None));
+        assert!(!should_forward_to_phones("Write", None));
+    }
+
+    #[test]
+    fn a_gated_or_blocked_call_reaches_phones() {
+        assert!(should_forward_to_phones("Bash", Some("sudo ls")));
+        assert!(should_forward_to_phones("Bash", Some("rm -rf /")));
     }
 }

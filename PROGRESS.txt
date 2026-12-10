@@ -8274,3 +8274,7 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
      not gopsutil's lifetime average; first sighting falls back to lifetime. Name/RSS read only for top n.
   Tests: TestProcCPUPctFromDelta, TestDockerRowsOnlyWhenFresh, TestTopProcessesWalk. Vault server-go.md.
   Status: compiles-untested until CI; then rebake + live check on s5.
+
+[2026-12-10] fix(hooks): phone push only for Gate/Block; setup-hooks never downgrades the stamp
+  files: app/src-tauri/cli/src/main.rs, app/src-tauri/cli/src/hooks.rs, docs/vault/cli.md, docs/vault/server-go.md, docs/DECISIONS.md
+  result: compiles untested (CI-only builds); unit tests added

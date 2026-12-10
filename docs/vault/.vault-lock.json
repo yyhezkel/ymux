@@ -88,8 +88,8 @@
     "app/src-tauri/cli/Cargo.toml": "2fc070f19a86d795f42ebcfd6856a76532846239bb6b69a6ca93b2329a55b000",
     "app/src-tauri/cli/build.rs": "1de3d84c35a1063b630fd3f392b28073b8ffa79d36ce3125bb075ea5953fbae3",
     "app/src-tauri/cli/src/agent_role.rs": "9ee12a39c9ab889f7784c8d2af299379b83540f1f5fc421bcd9ab78b2fe6e05a",
-    "app/src-tauri/cli/src/hooks.rs": "596d1ccb20c32e0af425d6ea0b9a3705478d982e781c511c81fc1a5da85e6cc5",
-    "app/src-tauri/cli/src/main.rs": "229f9ca2d5ce99a2cdea03577bbf5223d7e7bcc43e2088044f20a5cb03bce5ed",
+    "app/src-tauri/cli/src/hooks.rs": "224255aafb9374ca3680c8221dcbad51f61332e1473ccaa8b965dc216f1a0f2b",
+    "app/src-tauri/cli/src/main.rs": "e8c200b3798d4475701d6137e2cc3b507168c23f353082bfa27ffb1a6fd983f2",
     "app/src-tauri/cli/src/port_watch.rs": "d756f79e0e5532ef3e14d18bbe786f2c82886d20df42777589079c090af54fc5",
     "app/src-tauri/cli/src/session_meta.rs": "e51cfa3e0bba15ee820b02e81504431678b79373638091a742058f9814f23640"
   },

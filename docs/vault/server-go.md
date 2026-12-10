@@ -330,7 +330,7 @@ live channel.** `feedPush` now does what the desktop's `feed.push` does after fo
   snapshot is taken (an event can arrive twice, never zero times — clients dedupe by
   seq / request_id), and one that falls 256 frames behind is **dropped, not waited for**:
   it reconnects and re-hydrates. Lock order is hub → feed, never the reverse.
-- **`api` `hooks/forward` drops `term_` panes.** The CLI forwards every pre-tool-use to it
+- **`api` `hooks/forward` drops `term_` panes.** The CLI forwards every gated or blocked pre-tool-use to it (Auto calls stay local since 2026-12-10)
   regardless of where the RPC went; for a browser session that made a second, dead card
   on the phone (FOLLOWUPS P2, closed).
 - These routes are raw stdlib handlers, so they are not in the OpenAPI spec (only the four
