@@ -577,9 +577,15 @@ list command. The module owns what the picker never needed:
   that session belongs to a plain pane that already holds it, and a row would attach a second
   client. One persist + one `workspaces:changed`, only when something was created; nothing
   is activated. Placement is
-  `pick_session_parent`: the deepest `is_project_root` descendant whose `cwd` contains the
-  session cwd (`path_is_within`, boundary-aware, `session_workspace_tests`), else the root —
-  it never pins a folder on the user's behalf. The frontend then attaches the row's single
+  `pick_session_parent`: the deepest header descendant (`is_project_root || is_folder`; a
+  pinned non-git folder counts since 2026-12-10) whose `cwd` contains the session cwd
+  (`path_is_within`, boundary-aware, `session_workspace_tests`), else the root — it never pins
+  a folder on the user's behalf. **Re-home (2026-12-10):** `rehome_session_row` moves a row
+  whose parent is the root itself into the folder `pick_session_parent` picks (clears
+  `sort_order`); a row already inside any folder is left alone, so a drag stays put.
+  `workspace_mirror_sessions` runs `rehome_session_rows` over every offered session before
+  creating (and persists when either changed); `workspace_open_session` re-homes the row it
+  re-activates. The frontend then attaches the row's single
   pane; the current screen is never touched. `tmux_rename_session` also moves
   `tmux_session` on every row of the same host (`conn_same_host`) and re-persists.
 - **Rename is `tmux_rename_session` in lib.rs**, registered since 23.G and unused until now.

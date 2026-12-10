@@ -6611,7 +6611,10 @@ fn pick_session_parent(file: &WorkspacesFile, root_id: &str, session_cwd: Option
     let subtree = collect_subtree_ids(file, root_id);
     file.workspaces
         .iter()
-        .filter(|w| w.is_project_root && subtree.iter().any(|id| id == &w.id))
+        // A pinned non-git folder is a header too (`is_folder`, the
+        // `is_header` rule). Matching project roots only sent every session
+        // under such a folder to the machine row.
+        .filter(|w| (w.is_project_root || w.is_folder) && subtree.iter().any(|id| id == &w.id))
         .filter_map(|w| w.cwd.as_deref().map(|c| (c, &w.id)))
         .filter(|(folder, _)| path_is_within(cwd, folder))
         .max_by_key(|(folder, _)| folder.len())
@@ -7075,6 +7078,57 @@ pub(crate) fn mirror_sessions_into(
     created
 }
 
+/// 2026-12-10: move a session row that sits directly under the machine into
+/// the pinned folder that holds its cwd. Only root-level rows move, so a row
+/// the user dragged into some folder stays there. Returns whether it moved.
+pub(crate) fn rehome_session_row(
+    file: &mut WorkspacesFile,
+    root_id: &str,
+    row_id: &str,
+    cwd: Option<&str>,
+) -> bool {
+    let Some(row) = file.workspaces.iter().find(|w| w.id == row_id) else {
+        return false;
+    };
+    if row.tmux_session.is_none() || row.parent_id.as_deref() != Some(root_id) {
+        return false;
+    }
+    let parent = pick_session_parent(file, root_id, cwd);
+    if parent == root_id {
+        return false;
+    }
+    if let Some(row) = file.workspaces.iter_mut().find(|w| w.id == row_id) {
+        row.parent_id = Some(parent);
+        row.sort_order = None;
+        return true;
+    }
+    false
+}
+
+/// `rehome_session_row` for every live session that already has a row on
+/// this host. Returns how many rows moved.
+pub(crate) fn rehome_session_rows(
+    file: &mut WorkspacesFile,
+    root_id: &str,
+    sessions: &[MirrorSessionInput],
+) -> usize {
+    let conn = file
+        .workspaces
+        .iter()
+        .find(|w| w.id == root_id)
+        .and_then(|w| w.connection.clone());
+    let mut moved = 0;
+    for s in sessions {
+        let Some(row_id) = session_row_on_host(file, &conn, s.name.trim()) else {
+            continue;
+        };
+        if rehome_session_row(file, root_id, &row_id, s.cwd.as_deref()) {
+            moved += 1;
+        }
+    }
+    moved
+}
+
 /// Phase 91.C: mirror a host's live session list into the sidebar tree as
 /// session rows under the root of `workspace_id` (Settings →
 /// "Show every session as a sidebar row"). Batch: one persist, one emit,
@@ -7095,17 +7149,19 @@ fn workspace_mirror_sessions(
             return Err("workspace not found".to_string());
         }
         let root_id = root_workspace_of(&file, &workspace_id);
+        let moved = rehome_session_rows(&mut file, &root_id, &sessions);
         let created = mirror_sessions_into(&mut file, &root_id, &sessions);
-        (file.clone(), created)
+        (file.clone(), (created, moved))
     };
-    if created.is_empty() {
+    let (created, moved) = created;
+    if created.is_empty() && moved == 0 {
         return Ok(snapshot);
     }
     persist(&state)?;
     log_info(
         "WORKSPACE",
         &format!(
-            "workspace_mirror_sessions: root of ws={workspace_id} gained {} session row(s) (offered {})",
+            "workspace_mirror_sessions: root of ws={workspace_id} gained {} session row(s), moved {moved} into folders (offered {})",
             created.len(),
             sessions.len()
         ),
@@ -7155,6 +7211,7 @@ fn workspace_open_session(
             .find(|w| w.id == root_id)
             .and_then(|w| w.connection.clone());
         if let Some(existing) = session_row_on_host(&file, &conn, &session_name) {
+            rehome_session_row(&mut file, &root_id, &existing, cwd.as_deref());
             file.active_workspace_id = Some(existing);
         } else {
             let id = push_session_row(&mut file, &root_id, &session_name, &display_name, cwd);
@@ -15160,7 +15217,50 @@ mod known_sessions_tests {
 #[cfg(test)]
 mod session_mirror_tests {
     // Phase 91.C: which live sessions become rows, and where.
-    use super::{mirror_sessions_into, session_row_on_host, MirrorSessionInput, WorkspacesFile};
+    use super::{
+        mirror_sessions_into, rehome_session_rows, session_row_on_host, MirrorSessionInput,
+        WorkspacesFile,
+    };
+
+    fn parent_of(f: &WorkspacesFile, id: &str) -> Option<String> {
+        f.workspaces.iter().find(|w| w.id == id).and_then(|w| w.parent_id.clone())
+    }
+
+    fn with_plain_folder(mut f: WorkspacesFile) -> WorkspacesFile {
+        let folder: super::Workspace = serde_json::from_str(
+            r#"{ "id": "notes", "name": "notes", "parent_id": "srv", "is_folder": true, "cwd": "/srv/notes" }"#,
+        )
+        .unwrap();
+        f.workspaces.push(folder);
+        f
+    }
+
+    // 2026-12-10: a pinned non-git folder (`is_folder`, no project root) is a
+    // header too. It used to lose every session to the machine row.
+    #[test]
+    fn a_new_row_lands_under_a_plain_pinned_folder() {
+        let mut f = with_plain_folder(file());
+        let created = mirror_sessions_into(&mut f, "srv", &[input("jot", None, Some("/srv/notes/2026"))]);
+        assert_eq!(created.len(), 1);
+        assert_eq!(parent_of(&f, &created[0]).as_deref(), Some("notes"));
+    }
+
+    #[test]
+    fn a_root_level_row_moves_into_its_folder_once() {
+        let mut f = file();
+        assert_eq!(rehome_session_rows(&mut f, "srv", &[input("dev", None, Some("/srv/app/src"))]), 1);
+        assert_eq!(parent_of(&f, "row-dev").as_deref(), Some("app"));
+        // Already in a folder: a second pass is a no-op, so no write per poll.
+        assert_eq!(rehome_session_rows(&mut f, "srv", &[input("dev", None, Some("/srv/app/src"))]), 0);
+    }
+
+    #[test]
+    fn a_row_outside_every_folder_stays_on_the_root() {
+        let mut f = file();
+        assert_eq!(rehome_session_rows(&mut f, "srv", &[input("dev", None, Some("/tmp"))]), 0);
+        assert_eq!(rehome_session_rows(&mut f, "srv", &[input("dev", None, None)]), 0);
+        assert_eq!(parent_of(&f, "row-dev").as_deref(), Some("srv"));
+    }
 
     fn file() -> WorkspacesFile {
         serde_json::from_str(

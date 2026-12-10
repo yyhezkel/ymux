@@ -8281,3 +8281,6 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-10] fix(rename): a user-given workspace name beats session and Claude titles
   files: ymux-types Workspace.name_is_user, lib.rs workspace_rename/update, App.tsx, paneTitle.ts, PaneView.tsx, PaneTabs.tsx, LayoutView.tsx, bindings/Workspace.ts, docs/vault/frontend-shell.md
   result: compiles untested (CI-only builds)
+[2026-12-10] fix(sidebar): session rows land in and move into their pinned folder
+  files: app/src-tauri/src/lib.rs, app/src/App.tsx, docs/vault/backend-core.md, docs/vault/frontend-shell.md
+  result: compiles untested (CI-only builds); Rust unit tests added
