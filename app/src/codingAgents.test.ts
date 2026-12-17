@@ -63,6 +63,7 @@ test("the command menu follows the effective list", () => {
   assert.deepEqual(connectCommands(["claude"]), [
     "plain",
     "claude",
+    "chief",
     "claude-continue",
     "claude-resume",
     "claude-skip",
@@ -73,6 +74,7 @@ test("the command menu follows the effective list", () => {
   assert.deepEqual(connectCommands(["claude", "grok"]), [
     "plain",
     "claude",
+    "chief",
     "claude-continue",
     "claude-resume",
     "claude-skip",

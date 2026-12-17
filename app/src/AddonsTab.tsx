@@ -4,6 +4,29 @@ import { t } from "./i18n";
 import { IconClose, IconCheck, IconArrowUp } from "./icons";
 import type { AddonStatus } from "./bindings/AddonStatus";
 
+type AgentsStatus = {
+  claude: boolean;
+  grok: boolean;
+  codex: boolean;
+  gemini: boolean;
+  node: boolean;
+};
+
+type AgentsInstallResult = AgentsStatus & {
+  log: string;
+  steps: string[];
+};
+
+const AGENT_LINES: ReadonlyArray<{
+  key: "claude" | "grok" | "codex" | "gemini";
+  label: string;
+}> = [
+  { key: "claude", label: "settings.agents.install.claude" },
+  { key: "grok", label: "settings.agents.install.grok" },
+  { key: "codex", label: "settings.agents.install.codex" },
+  { key: "gemini", label: "settings.agents.install.gemini" },
+];
+
 // Phase 68.E: Settings → Add-ons. Per-workspace (add-ons live on the
 // remote), driven by the addon_* Tauri commands (68.B). Self-contained so
 // it doesn't bloat SettingsModal's component.
@@ -13,6 +36,8 @@ export function AddonsTab(p: { workspaceId?: string }) {
   const [loading, setLoading] = createSignal(false);
   const [err, setErr] = createSignal<string | null>(null);
   const [logs, setLogs] = createSignal<{ id: string; text: string } | null>(null);
+  const [agents, setAgents] = createSignal<AgentsStatus | null>(null);
+  const [agentsBusy, setAgentsBusy] = createSignal(Boolean(p.workspaceId));
 
   const refresh = async () => {
     if (!p.workspaceId) {
@@ -29,7 +54,55 @@ export function AddonsTab(p: { workspaceId?: string }) {
       setLoading(false);
     }
   };
-  onMount(refresh);
+  const loadAgents = async () => {
+    const id = p.workspaceId;
+    if (!id) {
+      setAgents(null);
+      setAgentsBusy(false);
+      return;
+    }
+    setAgentsBusy(true);
+    try {
+      setAgents(await backend.call<AgentsStatus>("agents_status", { workspaceId: id }));
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setAgentsBusy(false);
+    }
+  };
+
+  const installMissing = async () => {
+    const id = p.workspaceId;
+    if (!id) return;
+    setAgentsBusy(true);
+    setErr(null);
+    setLogs(null);
+    let failed = false;
+    try {
+      const result = await backend.call<AgentsInstallResult>("agents_install_missing", {
+        workspaceId: id,
+      });
+      const text = result.log.trim();
+      setLogs(text ? { id: "agents", text } : null);
+      setAgents(result);
+    } catch (e) {
+      failed = true;
+      setErr(String(e));
+    }
+    try {
+      setAgents(await backend.call<AgentsStatus>("agents_status", { workspaceId: id }));
+    } catch (e) {
+      if (!failed) setErr(String(e));
+    }
+    setAgentsBusy(false);
+  };
+
+  onMount(() => {
+    void (async () => {
+      await refresh();
+      await loadAgents();
+    })();
+  });
 
   const act = async (cmd: "addon_install" | "addon_uninstall" | "addon_update", id: string) => {
     if (!p.workspaceId) return;
@@ -69,6 +142,28 @@ export function AddonsTab(p: { workspaceId?: string }) {
             <div class="wizard-test-line"><IconClose size={14} /> {err()}</div>
           </div>
         </Show>
+        <p class="settings-hint">{t("settings.agents.install.hint")}</p>
+        <Show when={agents()}>
+          {(status) => (
+            <For each={AGENT_LINES}>
+              {(line) => (
+                <div class="addons-row">
+                  <div class="addons-meta">
+                    <strong>{t(line.label)}</strong>
+                    <span class="settings-hint">
+                      {status()[line.key]
+                        ? t("settings.agents.install.present")
+                        : t("settings.agents.install.missing")}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </For>
+          )}
+        </Show>
+        <button disabled={agentsBusy()} onClick={() => void installMissing()}>
+          {t("settings.agents.install.button")}
+        </button>
         <div class="addons-list">
           <For each={rows()}>
             {(r) => (

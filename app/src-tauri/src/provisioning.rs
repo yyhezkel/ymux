@@ -48,8 +48,8 @@ pub(crate) enum StepKind {
     /// (`curl … | bash`) is npm-agnostic — Anthropic ships a static
     /// binary launcher — and it's the version they want users on.
     InstallClaudeCode,
-    /// Grok Build (`curl https://x.ai/cli/install.sh | bash`). Same shape
-    /// as Claude Code: a static launcher, no Node.js prerequisite.
+    /// Grok Build. Same shape as Claude Code: a static launcher,
+    /// no Node.js prerequisite.
     InstallGrok,
     /// New in Phase 14.A.2: Codex CLI (`npm i -g @openai/codex`).
     /// Needs Node.js — the step will fail with a clear hint if
@@ -734,9 +734,7 @@ async fn run_provisioning(
                 run_step(&mut handle, &app, &run_id, idx, kind, cmd).await
             }
             StepKind::InstallNodejs => {
-                let cmd = "curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash - && \
-                           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs";
-                run_step(&mut handle, &app, &run_id, idx, kind, cmd).await
+                run_step(&mut handle, &app, &run_id, idx, kind, nodejs_install_command()).await
             }
             StepKind::InstallPython => {
                 let cmd = match pm.as_str() {
@@ -754,54 +752,32 @@ async fn run_provisioning(
                 run_step(&mut handle, &app, &run_id, idx, kind, cmd).await
             }
             StepKind::InstallGrok => {
-                // Official xAI installer (https://x.ai/cli/install.sh).
-                // Self-contained, same shape as Claude Code. Runs as the
-                // new user so `~/.grok/bin/grok` lands in the right home.
+                // Official xAI installer. Self-contained, same shape as
+                // Claude Code. Runs as the new user so `~/.grok/bin/grok`
+                // lands in the right home.
                 let u = shell_escape(&input.new_user);
-                let cmd = format!(
-                    "sudo -u {u} bash -lc 'curl -fsSL https://x.ai/cli/install.sh | bash' && \
-                     echo '✓ Grok Build installed. Run `grok` on the server to authenticate (browser-based) \
-                     or set XAI_API_KEY for headless mode.'"
-                );
+                let cmd = grok_install_command(Some(&u));
                 run_step(&mut handle, &app, &run_id, idx, kind, &cmd).await
             }
             StepKind::InstallClaudeCode => {
-                // Official Anthropic installer (https://claude.ai/install.sh).
-                // Self-contained — no npm prerequisite. Runs as the new
-                // user so `~/.claude` lands in the right home directory.
-                // `su -l` would re-evaluate the shell rc files (which the
-                // installer relies on for PATH bumps) but isn't available
-                // in all minimal images; we fall back to `sudo -u … bash
-                // -lc` which has the same effect.
+                // Official Anthropic installer. Self-contained — no npm
+                // prerequisite. Runs as the new user so `~/.claude` lands
+                // in the right home. `su -l` is not on every minimal
+                // image; `sudo -u` plus `bash -lc` re-reads the rc.
                 let u = shell_escape(&input.new_user);
-                let cmd = format!(
-                    "sudo -u {u} bash -lc 'curl -fsSL https://claude.ai/install.sh | bash' && \
-                     echo '✓ Claude Code installed. Run `claude` on the server to authenticate (browser-based) \
-                     or set ANTHROPIC_API_KEY for headless mode.'"
-                );
+                let cmd = claude_install_command(Some(&u));
                 run_step(&mut handle, &app, &run_id, idx, kind, &cmd).await
             }
             StepKind::InstallCodex => {
-                // Codex ships through npm — fail fast with a clear hint
-                // if Node isn't on PATH yet rather than letting npm's
-                // error spill into the log.
+                // Codex ships through npm. The command fails fast when
+                // npm is not on PATH.
                 let u = shell_escape(&input.new_user);
-                let cmd = format!(
-                    "if ! command -v npm >/dev/null; then echo 'ERROR: npm not found. Enable the \"Install Node.js LTS\" step first, or install Node manually.' && exit 1; fi; \
-                     sudo npm install -g @openai/codex && \
-                     sudo chown -R {u}:{u} /home/{u}/.npm /home/{u}/.codex 2>/dev/null || true; \
-                     echo '✓ Codex installed. Run `codex login --device-auth` on the server for headless auth, or `codex login` if you have a desktop browser.'"
-                );
+                let cmd = codex_install_command(&u);
                 run_step(&mut handle, &app, &run_id, idx, kind, &cmd).await
             }
             StepKind::InstallGemini => {
                 let u = shell_escape(&input.new_user);
-                let cmd = format!(
-                    "if ! command -v npm >/dev/null; then echo 'ERROR: npm not found. Enable the \"Install Node.js LTS\" step first, or install Node manually.' && exit 1; fi; \
-                     sudo npm install -g @google/gemini-cli@latest && \
-                     sudo chown -R {u}:{u} /home/{u}/.npm /home/{u}/.gemini 2>/dev/null || true; \
-                     echo '✓ Gemini CLI installed. Run `gemini` to sign in with Google, or set GEMINI_API_KEY for headless mode.'"
-                );
+                let cmd = gemini_install_command(&u);
                 run_step(&mut handle, &app, &run_id, idx, kind, &cmd).await
             }
             StepKind::AddYmuxToPath => {
@@ -857,8 +833,15 @@ async fn run_provisioning(
                 // Best-effort — ymux CLI on remote is bootstrapped on
                 // first SSH connection from the desktop app, so it may
                 // not be there yet. Wrap in `command -v`.
-                let cmd = "if command -v ymux >/dev/null; then ymux setup-hooks --agent claude || true; ymux setup-hooks --agent grok || true; else echo 'ymux CLI not yet bootstrapped — connect once to install, then re-run'; fi";
-                run_step(&mut handle, &app, &run_id, idx, kind, cmd).await
+                run_step(
+                    &mut handle,
+                    &app,
+                    &run_id,
+                    idx,
+                    kind,
+                    setup_ymux_hooks_command(),
+                )
+                .await
             }
         };
         // Track outcomes for the auto-workspace step at the end of
@@ -1116,6 +1099,68 @@ fn shell_escape(s: &str) -> String {
     }
     let escaped = s.replace('\'', "'\\''");
     format!("'{escaped}'")
+}
+
+const CLAUDE_INSTALL_URL: &str = "https://claude.ai/install.sh";
+const GROK_INSTALL_URL: &str = "https://x.ai/cli/install.sh";
+const CLAUDE_DONE_ECHO: &str = "echo '✓ Claude Code installed. Run `claude` on the server to authenticate (browser-based) or set ANTHROPIC_API_KEY for headless mode.'";
+const GROK_DONE_ECHO: &str = "echo '✓ Grok Build installed. Run `grok` on the server to authenticate (browser-based) or set XAI_API_KEY for headless mode.'";
+const NODEJS_INSTALL_COMMAND: &str = "curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash - && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs";
+const SETUP_YMUX_HOOKS_COMMAND: &str = "if command -v ymux >/dev/null; then ymux setup-hooks --agent claude || true; ymux setup-hooks --agent grok || true; else echo 'ymux CLI not yet bootstrapped — connect once to install, then re-run'; fi";
+
+fn curl_installer(url: &str) -> String {
+    format!("bash -lc 'curl -fsSL {url} | bash'")
+}
+
+fn with_optional_sudo(user: Option<&str>, inner: String) -> String {
+    match user {
+        Some(user) => format!("sudo -u {user} {inner}"),
+        None => inner,
+    }
+}
+
+fn claude_install_command(sudo_user: Option<&str>) -> String {
+    let run = with_optional_sudo(sudo_user, curl_installer(CLAUDE_INSTALL_URL));
+    format!("{run} && {CLAUDE_DONE_ECHO}")
+}
+
+fn grok_install_command(sudo_user: Option<&str>) -> String {
+    let run = with_optional_sudo(sudo_user, curl_installer(GROK_INSTALL_URL));
+    format!("{run} && {GROK_DONE_ECHO}")
+}
+
+fn nodejs_install_command() -> &'static str {
+    NODEJS_INSTALL_COMMAND
+}
+
+fn codex_install_command(user: &str) -> String {
+    format!(
+        "if ! command -v npm >/dev/null; then echo 'ERROR: npm not found. Enable the \"Install Node.js LTS\" step first, or install Node manually.' && exit 1; fi; sudo npm install -g @openai/codex && sudo chown -R {user}:{user} /home/{user}/.npm /home/{user}/.codex 2>/dev/null || true; echo '✓ Codex installed. Run `codex login --device-auth` on the server for headless auth, or `codex login` if you have a desktop browser.'"
+    )
+}
+
+fn gemini_install_command(user: &str) -> String {
+    format!(
+        "if ! command -v npm >/dev/null; then echo 'ERROR: npm not found. Enable the \"Install Node.js LTS\" step first, or install Node manually.' && exit 1; fi; sudo npm install -g @google/gemini-cli@latest && sudo chown -R {user}:{user} /home/{user}/.npm /home/{user}/.gemini 2>/dev/null || true; echo '✓ Gemini CLI installed. Run `gemini` to sign in with Google, or set GEMINI_API_KEY for headless mode.'"
+    )
+}
+
+fn setup_ymux_hooks_command() -> &'static str {
+    SETUP_YMUX_HOOKS_COMMAND
+}
+
+/// Button path. Claude and Grok have no sudo: the SSH session is the user.
+/// Any other step is refused.
+fn button_agent_command(kind: &StepKind, user: &str) -> Result<String, String> {
+    Ok(match kind {
+        StepKind::InstallNodejs => nodejs_install_command().to_string(),
+        StepKind::InstallClaudeCode => claude_install_command(None),
+        StepKind::InstallGrok => grok_install_command(None),
+        StepKind::InstallCodex => codex_install_command(user),
+        StepKind::InstallGemini => gemini_install_command(user),
+        StepKind::SetupYmuxHooks => setup_ymux_hooks_command().to_string(),
+        other => return Err(format!("refusing step {other:?}")),
+    })
 }
 
 async fn run_step(
@@ -1754,6 +1799,196 @@ pub(crate) fn provisioning_step_catalog() -> Vec<(String, String)> {
         .collect()
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct AgentsStatus {
+    pub claude: bool,
+    pub grok: bool,
+    pub codex: bool,
+    pub gemini: bool,
+    pub node: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct AgentsInstallResult {
+    pub claude: bool,
+    pub grok: bool,
+    pub codex: bool,
+    pub gemini: bool,
+    pub node: bool,
+    pub log: String,
+    pub steps: Vec<String>,
+}
+
+fn agent_install_steps(status: AgentsStatus) -> Vec<StepKind> {
+    let mut steps = Vec::new();
+    if !status.node && (!status.codex || !status.gemini) {
+        steps.push(StepKind::InstallNodejs);
+    }
+    if !status.claude {
+        steps.push(StepKind::InstallClaudeCode);
+    }
+    if !status.grok {
+        steps.push(StepKind::InstallGrok);
+    }
+    if !status.codex {
+        steps.push(StepKind::InstallCodex);
+    }
+    if !status.gemini {
+        steps.push(StepKind::InstallGemini);
+    }
+    steps.push(StepKind::SetupYmuxHooks);
+    steps
+}
+
+fn install_result(status: AgentsStatus, log: String, steps: Vec<String>) -> AgentsInstallResult {
+    AgentsInstallResult {
+        claude: status.claude,
+        grok: status.grok,
+        codex: status.codex,
+        gemini: status.gemini,
+        node: status.node,
+        log,
+        steps,
+    }
+}
+
+fn step_names(steps: &[StepKind]) -> Vec<String> {
+    steps.iter().map(|kind| format!("{kind:?}")).collect()
+}
+
+fn log_steps(workspace_id: &str, steps: &[StepKind]) {
+    let names = step_names(steps).join(" ");
+    log_info("AGENTS", &format!("{workspace_id} steps {names}"));
+}
+
+fn present_names(status: &AgentsStatus) -> String {
+    let pairs = [
+        (status.claude, "claude"),
+        (status.grok, "grok"),
+        (status.codex, "codex"),
+        (status.gemini, "gemini"),
+        (status.node, "node"),
+    ];
+    let names: Vec<&str> = pairs.iter().filter(|(on, _)| *on).map(|(_, name)| *name).collect();
+    if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(" ")
+    }
+}
+
+fn log_present(workspace_id: &str, status: &AgentsStatus) {
+    log_info("AGENTS", &format!("{workspace_id} present {}", present_names(status)));
+}
+
+fn agents_handle(
+    state: &AppState,
+    workspace_id: &str,
+) -> Result<Arc<client::Handle<crate::SshClient>>, String> {
+    crate::addons::pick_handle(state, workspace_id)
+        .ok_or_else(|| "no active SSH session for this workspace".to_string())
+}
+
+async fn remote_user(handle: &client::Handle<crate::SshClient>) -> Result<String, String> {
+    let raw = exec_capture(handle, "whoami").await?;
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("remote whoami returned an empty user".into());
+    }
+    Ok(shell_escape(name))
+}
+
+async fn command_present(
+    handle: &client::Handle<crate::SshClient>,
+    name: &str,
+) -> Result<bool, String> {
+    if !name.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(format!("refusing command name {name}"));
+    }
+    let cmd = format!("bash -lc 'command -v {name}'");
+    match probe_status(handle, &cmd).await {
+        Ok((0, _)) => Ok(true),
+        Ok(_) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+async fn read_agents_status(
+    handle: &client::Handle<crate::SshClient>,
+) -> Result<AgentsStatus, String> {
+    Ok(AgentsStatus {
+        claude: command_present(handle, "claude").await?,
+        grok: command_present(handle, "grok").await?,
+        codex: command_present(handle, "codex").await?,
+        gemini: command_present(handle, "gemini").await?,
+        node: command_present(handle, "node").await?,
+    })
+}
+
+fn append_log(log: &mut String, chunk: &str) {
+    if chunk.is_empty() {
+        return;
+    }
+    if !log.is_empty() {
+        log.push('\n');
+    }
+    log.push_str(chunk);
+}
+
+fn step_failed(workspace_id: &str, kind: &StepKind, output: &str) -> String {
+    log_info("AGENTS", &format!("{workspace_id} step {kind:?} failed"));
+    if output.trim().is_empty() {
+        format!("{kind:?} failed")
+    } else {
+        output.to_string()
+    }
+}
+
+async fn run_button_steps(
+    handle: &client::Handle<crate::SshClient>,
+    workspace_id: &str,
+    user: &str,
+    steps: &[StepKind],
+) -> Result<String, String> {
+    let mut log = String::new();
+    for kind in steps {
+        let cmd = button_agent_command(kind, user)?;
+        match exec_status(handle, &cmd).await {
+            Ok((0, out)) => append_log(&mut log, &out),
+            Ok((_, out)) => return Err(step_failed(workspace_id, kind, &out)),
+            Err(e) => return Err(step_failed(workspace_id, kind, &e)),
+        }
+    }
+    Ok(log)
+}
+
+#[tauri::command]
+pub(crate) async fn agents_status(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<AgentsStatus, String> {
+    let handle = agents_handle(&state, &workspace_id)?;
+    let status = read_agents_status(&handle).await?;
+    log_present(&workspace_id, &status);
+    Ok(status)
+}
+
+#[tauri::command]
+pub(crate) async fn agents_install_missing(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<AgentsInstallResult, String> {
+    let handle = agents_handle(&state, &workspace_id)?;
+    let user = remote_user(&handle).await?;
+    let before = read_agents_status(&handle).await?;
+    let steps = agent_install_steps(before);
+    log_steps(&workspace_id, &steps);
+    let log = run_button_steps(&handle, &workspace_id, &user, &steps).await?;
+    let after = read_agents_status(&handle).await?;
+    log_present(&workspace_id, &after);
+    Ok(install_result(after, log, step_names(&steps)))
+}
+
 #[cfg(test)]
 mod connect_existing_tests {
     use super::provisioned_root;
@@ -1796,5 +2031,150 @@ mod connect_existing_tests {
         assert_eq!(ids.len(), 4);
         assert_ne!(s1, s2);
         assert_eq!(f.active_workspace_id.as_deref(), Some(s2.as_str()));
+    }
+}
+
+#[cfg(test)]
+mod agent_install_tests {
+    use super::{
+        agent_install_steps, button_agent_command, claude_install_command, codex_install_command,
+        gemini_install_command, grok_install_command, nodejs_install_command,
+        setup_ymux_hooks_command, AgentsStatus, StepKind,
+    };
+
+    fn is_forbidden(kind: &StepKind) -> bool {
+        matches!(
+            kind,
+            StepKind::UpdatePackages
+                | StepKind::CreateUser
+                | StepKind::GenerateKeypair
+                | StepKind::DeployPubkey
+                | StepKind::TestNewKey
+                | StepKind::DisableRootSsh
+                | StepKind::DisablePasswordSsh
+                | StepKind::InstallPython
+                | StepKind::InstallDocker
+                | StepKind::AddYmuxToPath
+        )
+    }
+
+    fn is_agent_step(kind: &StepKind) -> bool {
+        matches!(
+            kind,
+            StepKind::InstallNodejs
+                | StepKind::InstallClaudeCode
+                | StepKind::InstallGrok
+                | StepKind::InstallCodex
+                | StepKind::InstallGemini
+                | StepKind::SetupYmuxHooks
+        )
+    }
+
+    #[test]
+    fn button_steps_never_include_profile_steps() {
+        for bits in 0..32 {
+            let status = AgentsStatus {
+                claude: bits & 1 != 0,
+                grok: bits & 2 != 0,
+                codex: bits & 4 != 0,
+                gemini: bits & 8 != 0,
+                node: bits & 16 != 0,
+            };
+            let steps = agent_install_steps(status);
+            assert_eq!(steps.last(), Some(&StepKind::SetupYmuxHooks), "{bits}");
+            assert!(steps.iter().all(is_agent_step), "{steps:?}");
+            assert!(steps.iter().all(|kind| !is_forbidden(kind)), "{steps:?}");
+            let want_node = !status.node && (!status.codex || !status.gemini);
+            assert_eq!(steps.contains(&StepKind::InstallNodejs), want_node);
+        }
+    }
+
+    #[test]
+    fn node_absent_when_present_or_both_npm_agents_present() {
+        let node_present = AgentsStatus {
+            node: true,
+            ..AgentsStatus::default()
+        };
+        assert!(!agent_install_steps(node_present).contains(&StepKind::InstallNodejs));
+        let npm_present = AgentsStatus {
+            codex: true,
+            gemini: true,
+            ..AgentsStatus::default()
+        };
+        assert!(!agent_install_steps(npm_present).contains(&StepKind::InstallNodejs));
+    }
+
+    #[test]
+    fn missing_agents_keep_install_order() {
+        let steps = agent_install_steps(AgentsStatus::default());
+        assert_eq!(
+            steps,
+            vec![
+                StepKind::InstallNodejs,
+                StepKind::InstallClaudeCode,
+                StepKind::InstallGrok,
+                StepKind::InstallCodex,
+                StepKind::InstallGemini,
+                StepKind::SetupYmuxHooks,
+            ]
+        );
+    }
+
+    #[test]
+    fn claude_and_grok_button_share_url_without_sudo() {
+        let claude_button = button_agent_command(&StepKind::InstallClaudeCode, "runner").unwrap();
+        let claude_wizard = claude_install_command(Some("runner"));
+        assert!(claude_button.contains("https://claude.ai/install.sh"), "{claude_button}");
+        assert!(!claude_button.contains("sudo"), "{claude_button}");
+        assert!(claude_wizard.contains("sudo -u"), "{claude_wizard}");
+        assert!(claude_wizard.contains("https://claude.ai/install.sh"));
+        assert_eq!(claude_button, claude_wizard.replacen("sudo -u runner ", "", 1));
+
+        let grok_button = button_agent_command(&StepKind::InstallGrok, "runner").unwrap();
+        let grok_wizard = grok_install_command(Some("runner"));
+        assert!(grok_button.contains("https://x.ai/cli/install.sh"), "{grok_button}");
+        assert!(!grok_button.contains("sudo"), "{grok_button}");
+        assert_eq!(grok_button, grok_wizard.replacen("sudo -u runner ", "", 1));
+    }
+
+    #[test]
+    fn npm_and_hooks_button_match_wizard_commands() {
+        let user = "runner";
+        assert_eq!(
+            button_agent_command(&StepKind::InstallNodejs, user).unwrap(),
+            nodejs_install_command()
+        );
+        assert_eq!(
+            button_agent_command(&StepKind::InstallCodex, user).unwrap(),
+            codex_install_command(user)
+        );
+        assert_eq!(
+            button_agent_command(&StepKind::InstallGemini, user).unwrap(),
+            gemini_install_command(user)
+        );
+        assert_eq!(
+            button_agent_command(&StepKind::SetupYmuxHooks, user).unwrap(),
+            setup_ymux_hooks_command()
+        );
+    }
+
+    #[test]
+    fn button_command_refuses_profile_steps() {
+        let user = "runner";
+        let banned = [
+            StepKind::UpdatePackages,
+            StepKind::CreateUser,
+            StepKind::GenerateKeypair,
+            StepKind::DeployPubkey,
+            StepKind::TestNewKey,
+            StepKind::DisableRootSsh,
+            StepKind::DisablePasswordSsh,
+            StepKind::InstallPython,
+            StepKind::InstallDocker,
+            StepKind::AddYmuxToPath,
+        ];
+        for kind in banned {
+            assert!(button_agent_command(&kind, user).is_err(), "{kind:?}");
+        }
     }
 }

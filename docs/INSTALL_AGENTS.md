@@ -219,6 +219,8 @@ under "AI coding agents". Three things to know:
    prints what to run on the remote after the wizard finishes (`claude`,
    `grok`, or the agent's login command).
 
+An existing server installs the missing agents from the Add-ons window. The click does not sign you in. It does not run the rest of the provision profile.
+
 ## Combining agents
 
 The four agents can coexist on the same machine without conflict.

@@ -224,6 +224,46 @@ ymux schedule add --name triage --cron "0 3 * * *" --cwd ~/repo \
   -- sh -c 'git fetch -q && test -n "$(git log HEAD..@{u} --oneline)"'
 ```
 
+### `session`
+
+```
+ymux session open --cwd <dir> [--name <token>] [--port <1-65535>] -- <claude|grok> <prompt>
+ymux session chief
+```
+
+`session open` and `session chief` run on the host, like `schedule`. They do
+not talk to the desktop.
+
+`session open` creates one tmux session on the host's `ymux-server` and starts
+`claude` or `grok` with one prompt. The policy is always `gate`. There is no
+flag to change it. The body has no `workspace_id`.
+
+- `--cwd` is the working directory on the host. A relative path resolves
+  against the current directory. The path must already be a directory. The CLI
+  checks that before it calls the daemon.
+- `--name`, when set, must match `^[A-Za-z0-9_-]{1,64}$`. Any other name is
+  rejected before the HTTP call. The CLI does not put an unchecked name in a URL.
+- The two arguments after `--` are the agent and one prompt. The agent is
+  `claude` or `grok`. The prompt must not start with `-`, must not contain
+  NUL, and must be at most 4000 characters.
+- For `claude`, `cmd` is `["claude", <prompt>]`. The daemon rewrites bare
+  `claude` to an absolute path.
+- For `grok`, `cmd` is `[<absolute path>, <prompt>]`. The CLI uses
+  `~/.grok/bin/grok` when that file exists. Otherwise it uses `command -v grok`.
+  If neither exists, the CLI prints `grok is not installed` and does not POST.
+- On success the CLI prints the session name only. It does not print the
+  prompt. It does not log the prompt.
+- If the response does not set `hooks` to true, the session has no hook
+  routing. The CLI deletes it when the returned name is a safe token, then
+  exits with an error. An unsafe name is not put into the delete URL.
+
+`--port` is the daemon's `--port`, default 7879. Put it before or after the
+verb. Same rule as `schedule`.
+
+`session chief` does not call the daemon. It starts `claude` with the chief
+protocol as one argument and inherits the terminal. The protocol is not a
+shell string. The CLI exits with claude's status code.
+
 ### `notify`
 
 ```
@@ -334,6 +374,7 @@ echo '{"summary":"Claude finished thinking"}' \
 | `send`, `send-key`, `read` | yes | yes | **yes** — pane must be connected |
 | `wait`, `worktree create` | yes | yes | `wait`: no. `worktree create`: an SSH workspace needs a live session to its host |
 | `schedule` | no | yes, on the host itself | no: it calls the host's `ymux-server`, not the desktop |
+| `session open`, `session chief` | no | yes, on the host itself | no: neither talks to the desktop. `session open` calls the host's `ymux-server`. `session chief` starts `claude` and does not call the daemon |
 | `claude-hook` | yes (will use the local pipe) | yes (the typical use) | no for passive; for blocking, the app must be running and the user must respond |
 
 ## `ymux dev` — introspection (Phase 8.E)
