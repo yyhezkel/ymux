@@ -8284,3 +8284,35 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-10] fix(sidebar): session rows land in and move into their pinned folder
   files: app/src-tauri/src/lib.rs, app/src/App.tsx, docs/vault/backend-core.md, docs/vault/frontend-shell.md
   result: compiles untested (CI-only builds); Rust unit tests added
+
+[2026-12-17 17:59 CET] session=session-chief
+TASK: session chief column, CLI session open/chief, install-missing agents button
+FILES:
+  A app/src-tauri/cli/src/chief_protocol.txt
+  M app/src-tauri/cli/src/main.rs
+  M app/src-tauri/src/lib.rs
+  M app/src-tauri/src/provisioning.rs
+  M app/src/ActivityPanel.tsx
+  M app/src/AddonsTab.tsx
+  M app/src/App.css
+  M app/src/App.tsx
+  M app/src/PaneView.tsx
+  M app/src/SessionsOverviewWindow.tsx
+  M app/src/backend/web.ts
+  M app/src/backend/web/argv.ts
+  M app/src/codingAgents.ts
+  M app/src/i18n/ar.json
+  M app/src/i18n/en.json
+  M app/src/i18n/he.json
+  M app/src/i18n/ru.json
+  M docs/CLI.md
+  M docs/INSTALL_AGENTS.md
+  M docs/vault/backend-core.md
+  M docs/vault/backend-remote.md
+  M docs/vault/cli.md
+  M docs/vault/frontend-lib.md
+  M docs/vault/frontend-panes.md
+  M docs/vault/frontend-shell.md
+  M docs/vault/.vault-lock.json
+RESULT: compiles-untested
+NOTES: merged on feat/session-chief. No local cargo or tsc. CI is the compile check. Live smoke not run. docs/research stays untracked.

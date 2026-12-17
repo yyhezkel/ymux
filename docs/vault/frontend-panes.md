@@ -247,9 +247,9 @@ with its own count (`ActivityCounts` from App — unread / waiting-or-stuck agen
 summaries in flight), and a `Switch` over the selected tab. The bodies are App's thunks
 (`notificationsBody`, `queueBody`), so each tab renders exactly what its own panel did;
 the header actions (mark all read, clear) show only on the Notifications tab. The
-Sessions tab renders a bare `.activity-sessions-host` div and reports it through
-`onSessionsHost` on mount / cleanup — `SessionsOverviewWindow` is mounted in App and
-portals into it, so neither a tab switch nor a surface change loses its state. Tab state
+Sessions tab shows one hint (`activity.sessions.columnHint`). It does not host
+`SessionsOverviewWindow`. That window portals into the side column in App
+(`.sessions-column`), and it stays mounted while a workspace is open. Tab state
 and the last-tab persistence live in `panels.ts` (`frontend-shell.md`).
 
 **`NotificationCenter.tsx` (170)** — unifies the two notification streams (OSC 9/99/777
@@ -300,6 +300,9 @@ reset times converted to the viewer's **local** timezone.
 so they are managed per workspace, opened from the workspace's right-click menu and from
 the Insights monitor's install prompt. **`YmuxToolsTab.tsx` (126)** is the same shape for
 skills. Both are self-contained specifically so they do not bloat `SettingsModal`.
+`AddonsTab` also lists Claude Code, Grok, Codex, and Gemini. One button calls
+`agents_status`, then `agents_install_missing`, and installs only the missing agents.
+Login stays manual. There is no uninstall and no API-key field.
 
 **`SessionsOverviewWindow.tsx` (~740)** — an EMPTY first list triggers
 `workspace_ensure_connected` and one re-list (a never-connected SSH host answers `[]`,
