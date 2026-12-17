@@ -62,7 +62,7 @@ import {
 } from "./web/tree";
 import { WEB_DEFAULT_SETTINGS, withDefaults } from "./web/defaults";
 import { EventBus, EventsSocket, type Hello } from "./web/events";
-import { splitArgs } from "./web/argv";
+import { sessionProgram } from "./web/argv";
 import { touchedEntries } from "./web/hello";
 import { FilesBridge, LARGE_FILE_BYTES } from "./web/files";
 import { fileFor, onDragDrop as onLocalDragDrop, pickPaths as pickLocalFiles } from "./web/localfiles";
@@ -575,10 +575,10 @@ export class WebBackend implements Backend {
       // A fresh pane, or one whose session ended: (re)create it carrying the
       // leaf's own pane id.
       const want = name || derivedName(w, paneId);
-      // "claude" mode runs claude as the session's program (daemon 2.11.0);
-      // a custom `cmd` string is not split into an argv here, so it opens a
-      // shell like the default mode.
-      const cmd = str(a.mode) === "claude" ? ["claude", ...splitArgs(str(a.claudeArgs))] : undefined;
+      // "claude" mode runs claude as the session's program (daemon 2.11.0).
+      // Chief posts a fixed argv. Any other custom `cmd` string is not split
+      // into an argv here, so it opens a shell like the default mode.
+      const cmd = sessionProgram(str(a.mode), str(a.cmd), str(a.claudeArgs));
       let created: { name: string };
       try {
         created = await api<{ name: string }>("POST", "/api/v2/term/sessions", {

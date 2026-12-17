@@ -8,6 +8,7 @@ import { paneLabel } from "./paneTitle";
 import type { TerminalInstance } from "./terminalInstance";
 import { t } from "./i18n";
 import { connectCommands, grokResumeCommand, type AgentId, type ConnectCommand } from "./codingAgents";
+import { CHIEF_SESSION_CMD } from "./backend/web/argv";
 import { matchesQuery } from "./paletteMatch";
 import { DirPicker, pushRecentDir } from "./DirPicker";
 import { isMac } from "./platform";
@@ -284,6 +285,7 @@ export function PaneView(p: Props) {
       case "from-list": return t("connect.newConn.fromList");
       case "custom": return t("connect.newConn.custom");
       case "claude": return "claude";
+      case "chief": return t("connect.chief");
       case "claude-continue": return "claude --continue";
       case "claude-resume": return "claude --resume";
       case "claude-skip": return "claude --dangerously-skip-permissions";
@@ -775,6 +777,11 @@ export function PaneView(p: Props) {
         opts.mode = "cmd";
         opts.cmd = cmd;
       }
+    } else if (c === "chief") {
+      // Fixed command. Not claude mode and not claudeArgs: those become a
+      // shell string in build_smart_connect_script.
+      opts.mode = "cmd";
+      opts.cmd = CHIEF_SESSION_CMD;
     } else {
       opts.mode = "claude";
       if (picked) opts.claudeArgs = `--resume ${picked.session_id}`;

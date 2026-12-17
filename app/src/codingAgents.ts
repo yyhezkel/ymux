@@ -46,6 +46,7 @@ export function effectiveAgents(
 export type ConnectCommand =
   | "plain"
   | "claude"
+  | "chief"
   | "claude-continue"
   | "claude-resume"
   | "claude-skip"
@@ -65,14 +66,15 @@ export function grokResumeCommand(id: string): string | null {
 }
 
 /** Command menu for the wizard. Shell, custom, and (when Claude is not
- *  the one agent on offer) the session list stay. Grok adds a fresh
- *  launch, continue-latest, and resume-from-its-own-list. */
+ *  the one agent on offer) the session list stay. Claude adds chief
+ *  immediately after claude. Grok adds a fresh launch, continue-latest,
+ *  and resume-from-its-own-list. */
 export function connectCommands(agents: readonly AgentId[]): ConnectCommand[] {
   const claude = agents.includes("claude");
   const grok = agents.includes("grok");
   const out: ConnectCommand[] = ["plain"];
   if (claude) {
-    out.push("claude", "claude-continue", "claude-resume", "claude-skip", "from-list");
+    out.push("claude", "chief", "claude-continue", "claude-resume", "claude-skip", "from-list");
   }
   if (grok) out.push("grok", "grok-c", "grok-resume");
   if (!claude && !grok) out.push("from-list");

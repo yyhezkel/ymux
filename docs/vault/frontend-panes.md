@@ -306,11 +306,11 @@ skills. Both are self-contained specifically so they do not bloat `SettingsModal
 meaning "could not ask"); a failed connect shows as the list error, never as "no
 sessions". Row display names come from `sessionDisplay`
 in `paneTitle.ts` since Phase 91 (shared with the sessions strip and "Open"). Phase 90, the workspace right-click
-**Active sessions…** view. Since 2026-12-08 it is the Activity panel's **Sessions
-tab**, no longer a viewport-sized `.modal`: App keeps the component mounted and it
-renders, through a Solid `Portal`, into the `host` element the tab hands it, only while
-`open && host`. It has no close button and no Esc-to-close of its own (the panel chrome
-closes; Esc only cancels an inline rename). Header pattern from `PortsWindow`, table
+**Active sessions…** view. The host is the side column on the inline-end of the main
+area, not the Activity tab. The Activity Sessions tab no longer provides a host. App
+keeps the component mounted and it renders, through a Solid `Portal`, into that column,
+only while `open && host`. It has no close button and no Esc-to-close of its own (Esc
+only cancels an inline rename). Header pattern from `PortsWindow`, table
 class from the Monitor (`.ins-an-table`). **Summaries are pulled, never pushed** (90.C, Yossi via PR #41): every
 chunk is a real `claude -p` on the machine and a host holds many sessions the user does not
 care about, so selection is the cost control. `pane_list_tmux_sessions` with
@@ -329,10 +329,10 @@ re-arms after 3 s). Summaries are screen-derived content: rendered, never passed
 `log.*` (Rule #1).
 
 **Nothing is lost on close (2026-12-08).** The component is always mounted (App renders it
-unconditionally; only its `<Show>` toggles), so closing the panel, switching tabs or
-moving the panel between drawer / float / fullscreen drops only the transient row UI
-(armed Kill, inline rename) — the list, the selection, the scope and a running summarize
-all survive, and every open refreshes the list in place. Summaries live in
+unconditionally; only its `<Show>` toggles). `open` follows `sessionsWin`, not the
+Activity panel, so closing that panel does not drop the list. The list, the selection,
+the scope and a running summarize survive, and a change of `open` or workspace refreshes
+the list in place. Summaries live in
 **`sessionsOverviewStore.ts`**: `localStorage["ymux.sessions-overview.<root id>"]` =
 `name → { summary, at }`, keyed by the **machine** (App's `hostId` = `rootIdOf`), so a
 machine header, a folder header and the header button all see the same summaries; read

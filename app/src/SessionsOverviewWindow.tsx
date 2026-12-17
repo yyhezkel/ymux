@@ -34,11 +34,9 @@ const log = createLogger("SESSIONS");
 // a restart. A run keeps going while the dialog is closed and lands in the
 // store of the machine it was started on, whichever one is open by then.
 //
-// 2026-12-08 (later): no longer a modal. It is the Sessions TAB of the
-// Activity panel (ActivityPanel.tsx). The component itself stays mounted in
-// App, outside the panel, and portals its content into the host element the
-// tab hands it (`host`) — so switching tabs, or moving the panel between
-// drawer / float / fullscreen, remounts only the DOM, never this state.
+// 2026-12-08 (later): no longer a modal. The component stays mounted in
+// App and portals into the side column (`host`). The Activity Sessions tab
+// does not provide a host.
 //
 // BRIEF: a row whose session is mounted on a pane with a current Queue state
 // shows that state, free and at once, and cannot be ticked (`overviewVerdict`).
@@ -68,10 +66,10 @@ const QUEUE_PILL: Record<QueueStatus, SessionSummary["status"]> = {
 const RENAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 interface Props {
-  /** The Sessions tab is showing (panel open, this tab selected). */
+  /** A target is set. The column shows while a workspace is active. */
   open: boolean;
-  /** The tab's body element to portal into; absent while the tab is not
-   *  mounted. Rendering needs both `open` and `host`. */
+  /** The side column. Absent while no workspace is active.
+   *  Rendering needs both `open` and `host`. */
   host?: HTMLElement;
   workspaceId?: string;
   workspaceName?: string;
