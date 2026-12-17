@@ -13445,6 +13445,8 @@ pub fn run() {
             pane_set_active,
             // Phase 68.B: add-on framework commands.
             addons::addon_list,
+            provisioning::agents_status,
+            provisioning::agents_install_missing,
             addons::addon_install,
             addons::addon_uninstall,
             addons::addon_update,
