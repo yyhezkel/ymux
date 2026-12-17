@@ -16,8 +16,9 @@ covers:
 desktop next to the app, and cross-compiled as `ymux-linux-{x64,arm64}` inside a pane on a
 remote server, reaching the desktop back through the reverse tunnel.
 
-Everything it does is a JSON-RPC call into `rpc_server.rs`. It holds no state of its own
-except the files noted below.
+Most verbs are a JSON-RPC call into `rpc_server.rs`. `schedule` and `session` stay on
+the host and do not talk to the desktop. The binary holds no state of its own except the
+files noted below.
 
 ## Transport selection — the first thing to check when it "can't connect"
 
@@ -77,8 +78,9 @@ Clap subcommands, ~60 of them. `docs/CLI.md` is the user-facing reference; this 
   `-resolve-url`, `-url`, `-history`, `-wait`, `-wait-for`, `-eval`, `-screenshot`,
   `-click`, `-find`, `-snapshot`, `-type`. This is how an agent drives the workspace
   browser.
-- **Scheduled prompts** — `schedule add|list|rm|enable|disable|history` (below). The
-  only family that does not talk to the desktop.
+- **Scheduled prompts** — `schedule add|list|rm|enable|disable|history` (below).
+- **Host agent sessions** — `session open` and `session chief` (below). With
+  `schedule`, these do not talk to the desktop.
 - **Agent** — `claude-hook`, `setup-hooks`, `claude-sessions-list`
 - **Driving other agents** — `wait`, `read`, `worktree create` (below)
 - **Notes / settings** — `note`, `settings` (`show` / `set` / `preset`)
@@ -137,7 +139,7 @@ the byte count only, because a reply can hold pane text (Rule #1).
 `$YMUX_PANE_ID` so the desktop can find the workspace; it never falls back to the active
 workspace.
 
-## `schedule` — the one verb family that calls the daemon
+## `schedule` — calls the host daemon, not the desktop
 
 `ymux schedule ...` manages the scheduled prompts of the host's `ymux-server`
 (`server-go.md` § scheduled prompts). `schedule_call` maps each verb to one REST call, and
@@ -157,6 +159,37 @@ status gives an error with the code and the first body line. The id is checked
 `--cwd` resolves against the CLI's current directory, because the CLI and the daemon run
 on the same host. The precheck argv follows `--` (`#[arg(last = true)]`) and stays an
 argv up to the daemon's `exec` (Rule #3). Rule #8: the token is never printed.
+
+## `session open` and `session chief`
+
+Both run on the host, like `schedule`. Neither talks to the desktop.
+
+`session open` POSTs `/api/v2/term/sessions` through `server_request`. The body
+is `cwd`, optional `name`, `policy`, and `cmd`. `policy` is always `gate`.
+There is no flag for another policy. `workspace_id` is absent. The body is not
+logged. The prompt is not printed and not logged. The bearer token stays out of
+errors, same as `schedule`.
+
+`cmd` has two strings. For `claude` it is `["claude", prompt]`. The daemon
+rewrites bare `claude` to an absolute path. For `grok` it is
+`[absolute path, prompt]`. The path is `~/.grok/bin/grok` when that file
+exists. Otherwise it is the absolute path from `command -v grok` (`Command::new`
+with an argv, not a shell). If neither exists the error is `grok is not installed`
+and the CLI does not POST.
+
+A relative `--cwd` resolves against the process current directory. The result
+must be absolute and an existing directory. That check runs before HTTP.
+`--name`, when set, must match `[A-Za-z0-9_-]{1,64}` before HTTP. The same
+check gates any name that would enter a URL.
+
+On a 2xx response the CLI reads `hooks` (bool) and `name` (string). If `hooks`
+is not true, the session has no hook routing. The CLI DELETEs
+`/api/v2/term/sessions/{name}` only when `name` matches the token pattern, then
+returns an error. An unsafe name is not deleted. Success prints the name only.
+
+`session chief` does not call the daemon. It runs `claude` with
+`include_str!("chief_protocol.txt")` as one argument. Stdio is inherited. The
+protocol never enters a shell string. The CLI exits with claude's status code.
 
 ## `hooks.rs` (730) — `ymux setup-hooks`
 
@@ -361,9 +394,9 @@ from `CARGO_PKG_VERSION` — expected churn, committed as part of the release.
 - **Rule #1** — hook payloads carry user prompts and tool arguments. Log metadata only.
 - **Rule #8** — the tunnel HMAC token passes through here; never log it.
 - A new verb is: clap subcommand + a `dispatch` arm in `rpc_server.rs` + a line in
-  `docs/CLI.md`. Nothing generates one from another. The exception is `schedule`: its
-  other end is a daemon route in `server/internal/term/schedroutes.go`, not
-  `rpc_server.rs`.
+  `docs/CLI.md`. Nothing generates one from another. `schedule` and `session open`
+  are the exceptions: they call the host daemon, not `rpc_server.rs`. `session chief`
+  starts `claude` and has no RPC arm.
 - The app no longer answers on the legacy `winmux-` pipe; the CLI's `default_pipe_name_legacy`
   dial is only a client-side fallback and now finds no listener.
 - `main()` no longer promotes `WINMUX_*` env to `YMUX_*` or folds `~/.winmux` into `~/.ymux`
