@@ -55,7 +55,7 @@ Two mechanisms, and **explicitly not a third**:
 It also records whether the remote CLI actually matches the embedded binary. Lives on
 `AppState.bootstrap_guard`.
 
-## `provisioning.rs` (1,822) — the server wizard
+## `provisioning.rs` (2,180) — the server wizard
 
 Takes a fresh box beyond "create a workspace": inspect the remote (OS, package manager,
 disk), then apply a profile of steps — update, install basics, create user, deploy SSH
@@ -79,6 +79,8 @@ key, harden sshd, install language runtimes, install Claude Code and (on the
 - **Join-existing finalize builds a header + screen.** `finalize_workspace` Branch 2 calls `provisioned_root` → `create_root_with_screen` (layout-less root, active `shell` screen), not a root with a layout; the returned/emitted `workspace_id` is the ROOT id.
 - **`InstallGrok`** is in the step catalog and in `all-agents` (after Claude, before Codex). `default` and `hardened` stay Claude-only. The remote command is `sudo -u <user> bash -lc 'curl -fsSL https://x.ai/cli/install.sh | bash'`; the user is `shell_escape`d. The official binary lands at `~/.grok/bin/grok`. Node is not required. `load_profiles_from_disk` only inserts a built-in profile whose id is missing, so an `all-agents` profile already saved on disk keeps its old step list.
 - **`SetupYmuxHooks`** runs `ymux setup-hooks --agent claude` and `--agent grok`, each `|| true`, when `ymux` is on `PATH`.
+- **`agents_status`** checks `claude`, `grok`, `codex`, `gemini`, and `node` with `bash -lc 'command -v'`. A non-zero exit means absent.
+- **`agents_install_missing`** runs only the six agent steps over the workspace SSH session. Claude and Grok run without sudo. Node.js runs only when it is missing and Codex or Gemini is missing. The command never runs the hardened sshd steps. It stops on the first failed step.
 
 **This is the file where Rule #3 (argv arrays, never string concatenation) is enforced
 most often.** It and `local_setup.rs` are the two paths that build remote commands from
