@@ -509,20 +509,21 @@ function App() {
   // registry (see panels.ts) under the "monitor" id.
   const [addonsWin, setAddonsWin] = createSignal<{ id: string; name: string } | null>(null);
   // Phase 90: the active-sessions overview, per workspace (from right-click).
-  // The Active sessions target survives a close (2026-12-08): the window
-  // keeps its list and summaries for it. Since the Activity merge it is the
-  // panel's Sessions tab: "open" while that tab shows, rendered into the
-  // tab's host element.
+  // The target survives a workspace switch (2026-12-08): the window keeps its
+  // list and summaries. The host is the side column, not the Activity tab.
   const [sessionsWin, setSessionsWin] = createSignal<{ id: string; name: string } | null>(null);
   const [sessionsHost, setSessionsHost] = createSignal<HTMLElement | null>(null);
-  const sessionsOpen = () =>
-    surfaceOf("activity") !== "closed" && activityTab() === "sessions";
-  /** Point the Sessions tab at workspace `id` (a machine or folder header). */
+  const sessionsOpen = () => sessionsWin() !== null;
+  /** Register the side column. A cleanup clears it only when it is still this element. */
+  const bindSessionsHost = (el: HTMLElement | null, prev?: HTMLElement) => {
+    setSessionsHost((cur) => (el ? el : cur === prev ? null : cur));
+  };
+  /** Point the side column at workspace `id` (a machine or folder header). */
   const setSessionsTarget = (id: string) => {
     const ws = file().workspaces.find((w) => w.id === id);
     setSessionsWin({ id, name: ws?.name ?? "" });
   };
-  /** The Sessions tab's target when nothing picked one: the last one if it
+  /** The side column's target when nothing picked one: the last one if it
    *  is on the active screen's machine (same folder scope, same summaries),
    *  else the nearest folder header of the active screen, else its machine. */
   const ensureSessionsTarget = () => {
@@ -535,9 +536,13 @@ function App() {
     const folder = headerChain().find((w) => w.is_folder || w.is_project_root);
     setSessionsTarget(folder?.id ?? root);
   };
-  /** Right-click "Active sessions…": that header, on the Sessions tab. The
-   *  table is wide, so a closed panel opens fullscreen here, as the old
-   *  dialog did; an open panel keeps its surface. */
+  // Startup and each active-workspace change. The column has no second picker.
+  createEffect(on(() => activeWs()?.id, () => {
+    ensureSessionsTarget();
+  }));
+  /** Right-click "Active sessions…": that header is the column target.
+   *  The Sessions tab opens too (a closed panel goes fullscreen). The tab
+   *  body only points at the column. */
   const openSessionsOverview = (id: string) => {
     setSessionsTarget(id);
     setActivityTab("sessions");
@@ -5341,7 +5346,14 @@ function App() {
           }}
         </Show>
 
-        <Show when={activeWs()?.layout}>
+        <Show when={activeWs()}>
+          {(_ws) => {
+            let col!: HTMLDivElement;
+            onMount(() => bindSessionsHost(col));
+            onCleanup(() => bindSessionsHost(null, col));
+            return (
+          <div class="layout-row">
+            <Show when={activeWs()?.layout}>
           {/* Phase 62.B (item H): workspace color frames the whole pane
               area (outer border). Pane colors frame each pane inside. */}
           <div
@@ -5522,6 +5534,11 @@ function App() {
               </Show>
             </ErrorBoundary>
           </div>
+            </Show>
+            <div class="sessions-column" ref={col} />
+          </div>
+            );
+          }}
         </Show>
       </div>
 
@@ -5601,9 +5618,6 @@ function App() {
             }}
           />
         )}
-        onSessionsHost={(el, prev) =>
-          setSessionsHost((cur) => (el ? el : cur === prev ? null : cur))
-        }
       />
       <PanelSurface
         surface={surfaceOf("files")}
@@ -5770,9 +5784,9 @@ function App() {
 
       {/* Phase 90: the active-sessions overview. Always mounted, so its list,
           selection and a running summarize survive; it renders into the
-          Activity panel's Sessions tab through `host`. */}
+          side column through `host`. */}
       <SessionsOverviewWindow
-        open={sessionsOpen() && !!sessionsWin()}
+        open={sessionsOpen()}
         host={sessionsHost() ?? undefined}
         workspaceId={sessionsWin()?.id}
         workspaceName={sessionsWin()?.name}

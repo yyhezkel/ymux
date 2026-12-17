@@ -28,3 +28,18 @@ export function splitArgs(s: string): string[] {
   if (has || cur) out.push(cur);
   return out;
 }
+
+/** Fixed chief program. Not a shell string and not claude args. */
+export const CHIEF_SESSION_CMD = "ymux session chief";
+
+/** Argv for a new browser session. Chief is three fixed items.
+ *  Any other custom cmd stays undefined, so the session opens a shell. */
+export function sessionProgram(
+  mode: string,
+  cmd: string,
+  claudeArgs: string,
+): string[] | undefined {
+  if (mode === "cmd" && cmd === CHIEF_SESSION_CMD) return ["ymux", "session", "chief"];
+  if (mode === "claude") return ["claude", ...splitArgs(claudeArgs)];
+  return undefined;
+}

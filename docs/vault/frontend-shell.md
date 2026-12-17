@@ -302,14 +302,14 @@ collapse, drag, delete all take the same path.
 **Phase 90 — the active-sessions overview's three row actions live in App, not in the
 window**, because each needs App-level state. The window's target is `sessionsWin` and
 it is **not** cleared on close, so the window keeps its list and summaries for the next
-open. Since the Activity merge, `sessionsOpen()` is derived (activity panel not closed
-AND tab = `sessions`) and the window renders into `sessionsHost`, the element the
-Sessions tab registers (`onSessionsHost(el, prev)`; a cleanup clears it only if it still
-holds the same element). `ensureSessionsTarget()` picks the target when the tab is shown
-from the header button, a tab click or the palette: the last one if it is on the active
-screen's machine, else the nearest folder header of the active screen, else its machine.
-Right-click **Active sessions…** = `openSessionsOverview(id)`: that header, Sessions tab,
-and a closed panel opens **fullscreen** (the table is wide, as the old dialog was).
+open. The list is a column on the inline-end of the main area. It is about a
+quarter of the width. It is visible without opening Activity. `sessionsOpen()` is true
+whenever `sessionsWin` is set. The window renders into `sessionsHost`, the column div
+(a cleanup clears it only if it still holds the same element). `ensureSessionsTarget()`
+runs at startup and when the active workspace changes: the last target if it is on the
+active screen's machine, else the nearest folder header of the active screen, else its
+machine. Right-click **Active sessions…** = `openSessionsOverview(id)`: that header is
+the column target. The Activity Sessions tab does not host the list.
 `openSessionAsWorkspace` (90.B) closes the panel unless it is floating and calls `workspace_open_session` — the session gets a **persisted child workspace
 row of its own** under the machine or its project folder; the current screen is never
 split or tabbed — then activates the row, and only if its single pane is not already live
@@ -458,7 +458,7 @@ and `term/testdata/search_match.json` pins both. A search with no rows shows
 badges and the title above the preview. `ncSessionsLoaded` gates the auto-load: before
 it, an empty list read as "not loaded" and the effect fetched again in a loop.
 
-**The command menu is `connectCommands(connectAgents)`.** App computes `effectiveAgentsForWorkspace(settings()?.coding_agents, file().workspaces, activeWs id)` and passes `connectAgents` through LayoutView into PaneView. `codingAgents.ts` holds that logic: `enabledAgents` treats a missing `claude` as on and a missing `grok` as off; `effectiveAgents` offers only the default when the machine's `multi_agent` is false (if that default is unchecked, the one agent that is checked); `multi_agent` true offers every checked agent, Claude then Grok; none checked yields an empty list. `machineOf` walks the pane's workspace and `ancestorsOf` (nearest first) and skips folder and project-root headers. No machine ancestor counts as one agent. `connectCommands` always starts with `plain` and ends with `custom`. Claude adds `claude`, `--continue`, `--resume`, `--dangerously-skip-permissions`, and `from-list`. Grok adds `grok`, `grok-c`, and `grok-resume`. With neither agent, from-list stays (the session list is still there) and there is no agent launch row. `buildNewConnOpts` sets `mode: "cmd"` for every Grok command, before the Claude branch, so `tuiSignalOnConnect` stays off. `grok` and `grok -c` are fixed strings. `grok-resume` is `grok --resume <id>` only when `grokResumeCommand` accepts the id (one shell token, no leading `-` or `_`); the same check blocks Connect. The list for that command is `pane_list_grok_sessions`. Switching the command clears the loaded rows, so a Claude list cannot stay on screen under Grok. A `createEffect` resets the picked command to `plain` when it leaves the menu. Labels are the command text; `plain` uses `connect.newConn.noneShell`. The unused `connect.runClaude` key stays unused.
+**The command menu is `connectCommands(connectAgents)`.** App computes `effectiveAgentsForWorkspace(settings()?.coding_agents, file().workspaces, activeWs id)` and passes `connectAgents` through LayoutView into PaneView. `codingAgents.ts` holds that logic: `enabledAgents` treats a missing `claude` as on and a missing `grok` as off; `effectiveAgents` offers only the default when the machine's `multi_agent` is false (if that default is unchecked, the one agent that is checked); `multi_agent` true offers every checked agent, Claude then Grok; none checked yields an empty list. `machineOf` walks the pane's workspace and `ancestorsOf` (nearest first) and skips folder and project-root headers. No machine ancestor counts as one agent. `connectCommands` always starts with `plain` and ends with `custom`. Claude adds `claude`, `chief`, `--continue`, `--resume`, `--dangerously-skip-permissions`, and `from-list`. Grok adds `grok`, `grok-c`, and `grok-resume`. With neither agent, from-list stays (the session list is still there) and there is no agent launch row. `buildNewConnOpts` sets `mode: "cmd"` for every Grok command and for `chief`, before the Claude branch, so `tuiSignalOnConnect` stays off. `grok` and `grok -c` are fixed strings. `chief` is the constant `ymux session chief` and it sets no `claudeArgs`. `grok-resume` is `grok --resume <id>` only when `grokResumeCommand` accepts the id (one shell token, no leading `-` or `_`); the same check blocks Connect. The list for that command is `pane_list_grok_sessions`. Switching the command clears the loaded rows, so a Claude list cannot stay on screen under Grok. A `createEffect` resets the picked command to `plain` when it leaves the menu. Labels are the command text; `plain` uses `connect.newConn.noneShell` and `chief` uses `connect.chief`. The unused `connect.runClaude` key stays unused.
 
 **The connect wizard probes for a live session before offering a command.**
 `openNewConnModal` calls `pane_target_session_state` and disables the command controls

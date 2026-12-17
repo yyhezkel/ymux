@@ -243,7 +243,9 @@ request → code → approve on the desktop → redeem; `no-shell` = signed in w
   installable ("Add to Home Screen").
 - **"claude" mode** (Phase 110) — `pane_connect` with `mode: "claude"` creates the
   session with `cmd: ["claude", ...splitArgs(claudeArgs)]` (`web/argv.ts`: whitespace
-  and quotes only, nothing evaluated; `argv.test.ts`). A custom `cmd` string still opens
+  and quotes only, nothing evaluated; `argv.test.ts`). `mode: "cmd"` with `cmd` exactly
+  `ymux session chief` posts `["ymux", "session", "chief"]`. That path does not split
+  the string and does not read `claudeArgs`. Any other custom `cmd` string still opens
   a shell.
 - **New workspace** — App's `openNewWorkspace()`: the desktop opens the wizard; the
   browser (no wizard targets) creates `workspace N` directly.
