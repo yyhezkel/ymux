@@ -31,14 +31,19 @@ const csrfCookie = "__Host-ymux_mcp_csrf"
 
 var codeRE = regexp.MustCompile(`^[0-9a-f]{48}$`)
 
+// clientIP trusts X-Real-IP only from loopback, where nginx sits; a direct
+// client cannot pick its own rate-limit key.
 func clientIP(r *http.Request) string {
-	if v := strings.TrimSpace(r.Header.Get("X-Real-IP")); v != "" { // nginx overwrites it
-		return ctlClip(v, 64)
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		h = r.RemoteAddr
 	}
-	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return h
+	if ip := net.ParseIP(h); ip != nil && ip.IsLoopback() {
+		if v := strings.TrimSpace(r.Header.Get("X-Real-IP")); v != "" { // nginx overwrites it
+			return ctlClip(v, 64)
+		}
 	}
-	return r.RemoteAddr
+	return h
 }
 
 func (s *Server) handlePRM(w http.ResponseWriter, _ *http.Request) {
@@ -328,7 +333,7 @@ func (s *Server) handleAuthorizePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, ip := s.now(), clientIP(r)
-	if s.lock.locked(now) || !s.authLim.allow(ip, now) {
+	if s.authLim.full(ip, now) {
 		logger.Warn("mcp authorize throttled", "ip", ip)
 		s.errPage(w, http.StatusTooManyRequests, "Too many attempts. Try again later.")
 		return
@@ -341,6 +346,7 @@ func (s *Server) handleAuthorizePost(w http.ResponseWriter, r *http.Request) {
 		id, _, ok = s.dev.Redeem(code, ip)
 	}
 	if !ok {
+		s.authLim.add(ip, now) // only failures count: honest retries never lock the owner out
 		s.lock.fail(now)
 		logger.Warn("mcp authorize: code refused", "ip", ip)
 		s.renderForm(w, http.StatusForbidden, p, nonce.Value, "That code was not accepted. Make a new one and try again.")

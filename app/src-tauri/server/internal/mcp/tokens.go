@@ -166,20 +166,47 @@ func newLimiter(max int, window time.Duration) *limiter {
 	return &limiter{hits: map[string][]time.Time{}, max: max, window: window}
 }
 
-func (l *limiter) allow(key string, now time.Time) bool {
+// full reports whether key has used its budget, without spending any.
+func (l *limiter) full(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return len(l.prune(key, now)) >= l.max
+}
+
+// add spends one unit of key's budget.
+func (l *limiter) add(key string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.hits[key] = append(l.prune(key, now), now)
+	l.bound(now)
+}
+
+// prune drops hits outside the window. Caller holds l.mu.
+func (l *limiter) prune(key string, now time.Time) []time.Time {
 	kept := l.hits[key][:0]
 	for _, t := range l.hits[key] {
 		if now.Sub(t) < l.window {
 			kept = append(kept, t)
 		}
 	}
+	l.hits[key] = kept
+	return kept
+}
+
+func (l *limiter) allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	kept := l.prune(key, now)
 	if len(kept) >= l.max {
-		l.hits[key] = kept
 		return false
 	}
 	l.hits[key] = append(kept, now)
+	l.bound(now)
+	return true
+}
+
+// bound keeps the map small against rotating source addresses. Caller holds l.mu.
+func (l *limiter) bound(now time.Time) {
 	if len(l.hits) > 1000 { // bound the map against rotating source addresses
 		for k, v := range l.hits {
 			if len(v) == 0 || now.Sub(v[len(v)-1]) >= l.window {
@@ -187,11 +214,11 @@ func (l *limiter) allow(key string, now time.Time) bool {
 			}
 		}
 	}
-	return true
 }
 
-// lockout stops the authorize page for everyone after too many wrong codes,
-// whatever their source address: the guard against a spread-out guess.
+// lockout watches wrong codes from all addresses together. It only logs: a
+// 48-hex one-shot cannot be guessed, so blocking everyone would only hand an
+// attacker a way to lock the owner out. locked() stays for a future block.
 type lockout struct {
 	mu     sync.Mutex
 	fails  []time.Time
@@ -218,7 +245,8 @@ func (l *lockout) fail(now time.Time) {
 	}
 	kept = append(kept, now)
 	if len(kept) >= l.max {
-		l.until, kept = now.Add(l.hold), nil
+		logger.Warn("mcp authorize: many wrong pairing codes", "count", len(kept), "window", l.window.String())
+		kept = nil
 	}
 	l.fails = kept
 }

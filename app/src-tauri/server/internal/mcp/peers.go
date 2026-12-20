@@ -54,7 +54,7 @@ func newSSHPeer(pc Peer) *peer {
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return dialSSH(ctx, pc, p.setSSHErr)
 		},
-		MaxIdleConns: 2, MaxIdleConnsPerHost: 2, IdleConnTimeout: 60 * time.Second,
+		MaxIdleConns: 2, MaxIdleConnsPerHost: 2, MaxConnsPerHost: 2, IdleConnTimeout: 60 * time.Second,
 		DisableCompression: true,
 	}
 	p.client = &http.Client{

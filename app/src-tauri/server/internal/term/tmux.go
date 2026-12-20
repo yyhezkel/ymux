@@ -318,6 +318,19 @@ func (t *Tmux) SendBytes(name string, b []byte) error {
 	return nil
 }
 
+// CurrentCommand is the foreground command of a session's current pane
+// (tmux's pane_current_command), "" when unknown.
+func (t *Tmux) CurrentCommand(name string) string {
+	if !ValidName(name) {
+		return ""
+	}
+	out, err := t.exec("display-message", "-p", "-t", paneTarget(name), "#{pane_current_command}")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // CurrentPath is the working directory of a session's current pane — where a
 // split of it starts.
 func (t *Tmux) CurrentPath(name string) string {

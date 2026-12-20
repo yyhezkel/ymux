@@ -141,6 +141,7 @@ func newTestServer(t *testing.T) (*Server, *fakeDevices, *callLog, *http.ServeMu
 
 func do(h http.Handler, method, target, body string, hdr map[string]string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "https://mcp.test"+target, strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:40000" // nginx's side of the socket
 	for k, v := range hdr {
 		if k == "Host" {
 			r.Host = v
@@ -506,15 +507,35 @@ func TestAuthorizeRateLimitAndLockout(t *testing.T) {
 	if w := authorizePOST(h, cid, "s", csrf, cookie, goodCode, "198.51.100.1"); w.Code != 429 {
 		t.Errorf("6th attempt from one IP → %d, want 429", w.Code)
 	}
-	// Many addresses: 20 failures lock the page for everyone.
-	for i := 5; i < 20; i++ {
-		authorizePOST(h, cid, "s", csrf, cookie, wrong, "203.0.113."+string(rune('a'+i)))
-	}
-	if w := authorizePOST(h, cid, "s", csrf, cookie, goodCode, "203.0.113.250"); w.Code != 429 {
-		t.Errorf("attempt during lockout → %d, want 429", w.Code)
-	}
 	if _, kept := dev.oneShots[goodCode]; !kept {
 		t.Error("the good code was consumed while throttled")
+	}
+	// Many addresses: 20+ failures only log; nobody else is locked out.
+	for i := 5; i < 30; i++ {
+		authorizePOST(h, cid, "s", csrf, cookie, wrong, "203.0.113."+string(rune('a'+i)))
+	}
+	if w := authorizePOST(h, cid, "s", csrf, cookie, goodCode, "203.0.113.250"); w.Code != 302 {
+		t.Errorf("the owner after a spread-out flood → %d, want 302", w.Code)
+	}
+}
+
+func TestOnlyFailuresCountAndXRealIPOnlyFromLoopback(t *testing.T) {
+	s, _, _, _ := newTestServer(t)
+	now := s.now()
+	for i := 0; i < 10; i++ { // successes never call add
+		if s.authLim.full("198.51.100.7", now) {
+			t.Fatal("a clean address reads as full")
+		}
+	}
+	r := httptest.NewRequest("POST", "https://mcp.test/oauth/token", nil)
+	r.RemoteAddr = "198.51.100.8:5555"
+	r.Header.Set("X-Real-IP", "10.9.9.9")
+	if got := clientIP(r); got != "198.51.100.8" {
+		t.Errorf("direct client chose its key: %q", got)
+	}
+	r.RemoteAddr = "127.0.0.1:5555"
+	if got := clientIP(r); got != "10.9.9.9" {
+		t.Errorf("behind nginx: %q", got)
 	}
 }
 

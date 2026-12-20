@@ -918,7 +918,10 @@ resource URLs), `self`, `redirect_uris` (default claude.ai's callback), `allowed
   `needs-input` with no turn open, or `unknown` after a SessionStart hook with no turn yet
   (`hookEntry.started`; claude runs hooks only after the folder-trust dialog), and that has no
   pending gate. Sessions the desktop opened route their hooks to the desktop, not the daemon, so
-  here they are read-only (list, screen, transcript). Typing: one bracketed paste, 150 ms
+  here they are read-only (list, screen, transcript). It also refuses a pane whose
+  `pane_current_command` is not claude (`claude`/`node`): the registry may be stale after a crash
+  without SessionEnd, and the text would land in a shell. One lock (`ctl.sendMu`) holds from the
+  check to Enter. Typing: C-u first (drops a human's draft), one bracketed paste, 150 ms
   (`// sabra:`), then Enter alone. ESC and other control bytes are refused, so text cannot close
   its own paste. A hibernated session is woken and the caller is told to send again. A leading `/`
   is always allowed; a leading `!` only with `allow_shell_escape`. Grok is read-only here (no ymux
@@ -937,8 +940,10 @@ resource URLs), `self`, `redirect_uris` (default claude.ai's callback), `allowed
   device has no credential on `/api/v2`; `SetDeviceScopes(NormalizeScopes(shell:attach,
   hook:approve, hook:deny))` overrides whatever the issuer wrote. Defences: double-submit CSRF
   (`__Host-` cookie + HMAC field bound to client/redirect/challenge/state), `Sec-Fetch-Site`, CSP
-  `frame-ancestors 'none'` + `form-action`, 5 tries / 10 min / IP, a global lockout after 20
-  failures, constant-time compares for every new secret check.
+  `frame-ancestors 'none'` + `form-action`, 5 failed codes / 10 min / IP (only failures count;
+  `X-Real-IP` is trusted only from loopback), a global counter that only logs after 20 failures
+  (a 192-bit code cannot be guessed, so a global block would only let anyone lock the owner
+  out), constant-time compares for every new secret check.
 - **Peers.** `peers.go`: `ssh -W 127.0.0.1:<port> -- <target>` is the `DialContext` of an
   `http.Transport` (no shell string, no managed child, keep-alive reuses one ssh;
   `StrictHostKeyChecking=yes`, `BatchMode=yes`). The peer `token_file` (mode 0600) holds a device

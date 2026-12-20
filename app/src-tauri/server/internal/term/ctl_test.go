@@ -24,6 +24,7 @@ type ctlFix struct {
 	live   map[string]bool
 	screen string
 	root   string
+	cmd    string // pane_current_command; "" reads as claude
 }
 
 // newCtlFix builds a Service with hook routing, a stateful fake tmux and the
@@ -55,6 +56,13 @@ func newCtlFix(t *testing.T, tmuxVersion string) *ctlFix {
 			return []byte(sb.String()), nil
 		case "capture-pane":
 			return []byte(f.screen), nil
+		case "display-message":
+			if args[len(args)-1] == "#{pane_current_command}" {
+				if f.cmd == "" {
+					return []byte("claude\n"), nil
+				}
+				return []byte(f.cmd + "\n"), nil
+			}
 		}
 		return nil, nil
 	})
@@ -352,7 +360,7 @@ func TestSendPromptRules(t *testing.T) {
 	if len(sends) != 2 {
 		t.Fatalf("send-keys calls = %v, want paste + enter", sends)
 	}
-	if sends[0][3] != "="+name+":" || strings.Join(sends[0][4:], " ") != "-H "+hexOf(ctlPasteStart+"hi\nthere"+ctlPasteEnd) {
+	if sends[0][3] != "="+name+":" || strings.Join(sends[0][4:], " ") != "-H "+hexOf("\x15"+ctlPasteStart+"hi\nthere"+ctlPasteEnd) {
 		t.Errorf("paste argv = %v", sends[0])
 	}
 	if strings.Join(sends[1][4:], " ") != "-H d" {
@@ -373,6 +381,19 @@ func TestSendPromptRules(t *testing.T) {
 	}
 	if got := len(f.sends()) - before; got != 1 {
 		t.Errorf("submit=false made %d send-keys calls, want 1", got)
+	}
+	// A shell left in the pane (claude died without SessionEnd): refused.
+	f.cmd = "bash"
+	before = len(f.sends())
+	if err := send("hi"); !ctlErrHas(err, "not running claude") {
+		t.Errorf("send into a shell → %v", err)
+	}
+	if len(f.sends()) != before {
+		t.Error("text was typed into a shell")
+	}
+	f.cmd = "node"
+	if err := send("hi"); err != nil {
+		t.Errorf("claude shown as node refused: %v", err)
 	}
 }
 

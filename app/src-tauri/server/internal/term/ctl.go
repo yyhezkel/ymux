@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -84,6 +85,10 @@ type ctlState struct {
 	allowShell bool
 	roots      []string
 	pasteDelay time.Duration
+	// sendMu serialises send_prompt from its idle check to its Enter, so two
+	// calls cannot interleave. sabra: one lock for all sessions; per session
+	// if remote typing ever gets busy.
+	sendMu sync.Mutex
 }
 
 // SetCtl configures the tools; o.Route turns the /api/v2/ctl route on. Without it
@@ -417,6 +422,12 @@ func (r *HookRegistry) pendingOf(name string) int {
 // promptRefusal says why send_prompt would refuse a session, "" when it
 // would not. list_sessions shows the same text, so the model knows before it
 // tries.
+// isClaudeCommand: tmux reports the foreground process name. claude is a
+// node script, so it can show as "claude" or "node".
+func isClaudeCommand(c string) bool {
+	return c == "claude" || c == "node" || strings.HasPrefix(c, "claude")
+}
+
 func promptRefusal(h ctlHook, known bool, pending int) string {
 	switch {
 	case !known:
@@ -786,9 +797,16 @@ func (s *Service) ctlSendPrompt(ctx context.Context, raw json.RawMessage) (any, 
 	if s.hooks == nil {
 		return nil, core.CtlErrorf("hook routing is not available on this host")
 	}
+	s.ctl.sendMu.Lock()
+	defer s.ctl.sendMu.Unlock()
 	h, known := s.hooks.ctlHookOf(in.Session)
 	if why := promptRefusal(h, known, s.hooks.pendingOf(in.Session)); why != "" {
 		return nil, core.CtlErrorf("not sent: %s", why)
+	}
+	// The registry can be stale: claude may have died without a SessionEnd
+	// hook and left a shell in the pane. Type only into claude itself.
+	if !h.Hibernated && !isClaudeCommand(s.tmux.CurrentCommand(in.Session)) {
+		return nil, core.CtlErrorf("not sent: the pane is not running claude")
 	}
 	if h.Hibernated {
 		// claude is stopped. Resume it, but do not type into a claude that is
@@ -802,9 +820,11 @@ func (s *Service) ctlSendPrompt(ctx context.Context, raw json.RawMessage) (any, 
 				"note": "session was hibernated and has been resumed; send the prompt again in a few seconds"}, nil
 		}
 	}
-	// One bracketed paste: newlines inside it do not submit. ESC was refused
-	// above, so the text cannot close the paste early.
-	payload := make([]byte, 0, len(text)+len(ctlPasteStart)+len(ctlPasteEnd))
+	// C-u first: drop a draft a human left on the input line, so the paste is
+	// not appended to it. Then one bracketed paste: newlines inside it do not
+	// submit. ESC was refused above, so the text cannot close the paste early.
+	payload := make([]byte, 0, 1+len(text)+len(ctlPasteStart)+len(ctlPasteEnd))
+	payload = append(payload, 0x15)
 	payload = append(payload, ctlPasteStart...)
 	payload = append(payload, text...)
 	payload = append(payload, ctlPasteEnd...)
