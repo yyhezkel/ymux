@@ -69,6 +69,10 @@ type hookEntry struct {
 	hibBusy    bool
 	hibSkip    string
 	hibRetryAt time.Time
+
+	// gateWait is the floor of this session's gate wait (0 = the CLI's own
+	// wait_timeout_seconds). Set for sessions opened by ctl open_session.
+	gateWait time.Duration
 }
 
 // Hook policies (DECISIONS 2026-10-05). The desktop's auto is not offered:

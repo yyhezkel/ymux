@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -63,6 +64,8 @@ type Service struct {
 	claude *claudeTools
 	// sched runs the scheduled prompts (schedule.go); nil until SetDataDir.
 	sched *scheduler
+	// ctl is the agent-control tools' state (ctl.go); the route is off until SetCtl.
+	ctl ctlState
 }
 
 // NewService wires the terminal API. token is the daemon's shared token; home
@@ -188,6 +191,8 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v2/schedules/{id}/enable", s.gate(s.handleSchedule))
 	mux.HandleFunc("POST /api/v2/schedules/{id}/disable", s.gate(s.handleSchedule))
 	mux.HandleFunc("GET /api/v2/schedules/{id}/history", s.gate(s.handleScheduleHistory))
+	// Agent-control tools for the remote MCP gateway (ctl.go): 404 until SetCtl.
+	mux.HandleFunc("POST /api/v2/ctl/{tool}", s.ctlGate(s.handleCtl))
 	// Phase 97: the diagnostic page + its log sink, both public (page.go).
 	s.registerPageRoutes(mux)
 }
@@ -330,6 +335,14 @@ func ValidPaneID(id string) bool {
 // browser layout leaf — or "" to mint term_<hex>. It must be ValidPaneID and
 // not carried by another live session.
 func (s *Service) spawnSession(name, cwd, policy, workspaceID, paneID string, cmd ...string) (entry hookEntry, hooks bool, err error) {
+	return s.spawnSessionWait(name, cwd, policy, workspaceID, paneID, 0, cmd...)
+}
+
+// spawnSessionWait is spawnSession with a floor for the session's gate wait
+// (0 = none): a permission request waits at least that long, up to the 600 s
+// clamp. It is kept in the session's tmux environment (YMUX_GATE_WAIT) so a
+// daemon restart keeps it (RecoverHooks).
+func (s *Service) spawnSessionWait(name, cwd, policy, workspaceID, paneID string, wait time.Duration, cmd ...string) (entry hookEntry, hooks bool, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "ymux-" + uuid.NewString()[:8]
@@ -366,6 +379,10 @@ func (s *Service) spawnSession(name, cwd, policy, workspaceID, paneID string, cm
 				// Phase 111: what a restarted daemon needs to rebuild this
 				// entry lives with the session (RecoverHooks).
 				env["YMUX_POLICY"] = policy
+				if wait > 0 {
+					e.gateWait = wait
+					env["YMUX_GATE_WAIT"] = strconv.Itoa(int(wait / time.Second))
+				}
 				if workspaceID != "" {
 					env["YMUX_WORKSPACE_ID"] = workspaceID
 				}

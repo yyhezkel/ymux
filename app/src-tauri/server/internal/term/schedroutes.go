@@ -144,19 +144,30 @@ func hasControl(s string) bool {
 // routing is killed, because its permission requests would reach whatever
 // policy the global environment points at, and that may approve them.
 func (s *Service) startScheduledRun(name, cwd, prompt string) (string, error) {
-	// Checked first, so claude never starts, even briefly, without the gate.
+	_, reason, err := s.openGated(name, cwd, 0, s.claudeBinary(), prompt)
+	return reason, err
+}
+
+// openGated starts argv in a new tmux session with policy gate. It is the one
+// way an agent is started without a person at a terminal (scheduled prompts,
+// ctl open_session). Hook routing is checked BEFORE the program starts, so
+// claude never runs, even briefly, without the gate; a session that still did
+// not get hook routing is killed. wait (0 = the default) is the floor of the
+// session's gate wait. reason is a fixed word for the schedule history:
+// "no-hook-routing" or "spawn-failed".
+func (s *Service) openGated(name, cwd string, wait time.Duration, argv ...string) (hookEntry, string, error) {
 	if s.hooks == nil || s.hooks.hookAddr() == "" || !s.tmux.SupportsSessionEnv() {
-		return "no-hook-routing", errors.New("hook routing unavailable")
+		return hookEntry{}, "no-hook-routing", errors.New("hook routing unavailable")
 	}
-	_, hooks, err := s.spawnSession(name, cwd, policyGate, "", "", s.claudeBinary(), prompt)
+	e, hooks, err := s.spawnSessionWait(name, cwd, policyGate, "", "", wait, argv...)
 	if err != nil {
-		return "spawn-failed", err
+		return hookEntry{}, "spawn-failed", err
 	}
 	if !hooks {
 		_ = s.tmux.Kill(name)
-		return "no-hook-routing", errors.New("hook routing unavailable")
+		return hookEntry{}, "no-hook-routing", errors.New("hook routing unavailable")
 	}
-	return "", nil
+	return e, "", nil
 }
 
 // newServiceScheduler builds the scheduler over <dir>/schedules.json.

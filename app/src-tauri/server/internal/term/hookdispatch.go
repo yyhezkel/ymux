@@ -150,6 +150,7 @@ func (t termHookTarget) feedPush(raw json.RawMessage) map[string]any {
 		stopBrief = &b
 	}
 	pane, session, policy, wsID := e.paneID, e.name, e.policy, e.workspaceID
+	gateWait := e.gateWait
 	logger.Debug("hook folded", "pane", pane, "subkind", p.Subkind,
 		"state", string(e.run.CurrentState()), "seq", e.run.Seq)
 	r.mu.Unlock()
@@ -204,7 +205,7 @@ func (t termHookTarget) feedPush(raw json.RawMessage) map[string]any {
 	if ch == nil {
 		return passive
 	}
-	decision := r.await(item.RequestID, ch, waitTimeout(p.WaitTimeoutSeconds))
+	decision := r.await(item.RequestID, ch, gateTimeout(p.WaitTimeoutSeconds, gateWait))
 	return map[string]any{"request_id": item.RequestID, "decision": decision, "policy": policyGate}
 }
 
@@ -290,6 +291,16 @@ func waitTimeout(secs *int64) time.Duration {
 		n = min(max(*secs, 1), 600)
 	}
 	return time.Duration(n) * time.Second
+}
+
+// gateTimeout is waitTimeout raised to the session's own floor, still never
+// above the 600 s clamp. The global default stays 120 s.
+func gateTimeout(secs *int64, floor time.Duration) time.Duration {
+	d := waitTimeout(secs)
+	if floor > d {
+		d = min(floor, 600*time.Second)
+	}
+	return d
 }
 
 // applyLocked folds one hook into the entry, mirroring the desktop's

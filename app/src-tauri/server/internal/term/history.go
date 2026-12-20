@@ -226,8 +226,16 @@ const (
 	transcriptPageMax     = 1000
 )
 
-func (s *Service) handleTranscript(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+var (
+	errNoTranscript   = errors.New("no transcript for that session")
+	errTranscriptOpen = errors.New("transcript unreadable")
+)
+
+// readTurns finds and parses the transcript of conversation id (a Claude
+// UUID, else a Grok id). errNoTranscript / errTranscriptOpen are the two hard
+// failures; any other error is a parse that stopped early and comes back with
+// the turns read so far. Shared by handleTranscript and the ctl tools.
+func (s *Service) readTurns(id string) ([]Turn, int64, error) {
 	path, ok := transcriptPath(s.home, id)
 	grok := false
 	if !ok {
@@ -235,23 +243,30 @@ func (s *Service) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		grok = ok
 	}
 	if !ok {
-		http.Error(w, "no transcript for that session", http.StatusNotFound)
-		return
+		return nil, 0, errNoTranscript
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		http.Error(w, "transcript unreadable", http.StatusInternalServerError)
-		return
+		return nil, 0, errTranscriptOpen
 	}
 	defer f.Close()
-	var turns []Turn
-	var n int64
 	if grok {
-		turns, n, err = parseGrokTranscript(f)
-	} else {
-		turns, n, err = parseTranscript(f)
+		return parseGrokTranscript(f)
 	}
-	if err != nil {
+	return parseTranscript(f)
+}
+
+func (s *Service) handleTranscript(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	turns, n, err := s.readTurns(id)
+	switch {
+	case errors.Is(err, errNoTranscript):
+		http.Error(w, "no transcript for that session", http.StatusNotFound)
+		return
+	case errors.Is(err, errTranscriptOpen):
+		http.Error(w, "transcript unreadable", http.StatusInternalServerError)
+		return
+	case err != nil:
 		logger.Warn("transcript read stopped early", "session", id, "err", err)
 	}
 	q := r.URL.Query()

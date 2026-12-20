@@ -1,5 +1,10 @@
 package term
 
+import (
+	"strconv"
+	"time"
+)
+
 // recover.go — hook routing survives a daemon restart (Phase 111).
 //
 // The registry (hookreg.go) lives in memory, so a restart — every add-on
@@ -61,7 +66,13 @@ func (s *Service) RecoverHooks() {
 		if ws != "" && (s.hooks.webws == nil || !s.hooks.webws.exists(ws)) {
 			ws = ""
 		}
-		s.hooks.add(&hookEntry{name: ss.Name, token: tok, paneID: pane, policy: policy, workspaceID: ws, released: released})
+		// YMUX_GATE_WAIT (open_session sessions): the gate wait floor, seconds.
+		var gateWait time.Duration
+		if n, err := strconv.Atoi(env["YMUX_GATE_WAIT"]); err == nil && n > 0 {
+			gateWait = time.Duration(min(n, 600)) * time.Second
+		}
+		s.hooks.add(&hookEntry{name: ss.Name, token: tok, paneID: pane, policy: policy, workspaceID: ws,
+			released: released, gateWait: gateWait})
 		n++
 	}
 	// Counts only: names can carry project names, and the env holds tokens.
