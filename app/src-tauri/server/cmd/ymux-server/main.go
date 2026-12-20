@@ -26,9 +26,14 @@ import (
 	"ymux-server/internal/insights"
 	"ymux-server/internal/logging"
 	"ymux-server/internal/logs"
+	"ymux-server/internal/mcp"
 	"ymux-server/internal/term"
 	"ymux-server/internal/workspace"
 )
+
+// *chat.ChatAPI is the paired-device store the MCP gateway reads
+// (chat_pairing.go:75, chat_scopes.go:34 and :43).
+var _ mcp.Devices = (*chat.ChatAPI)(nil)
 
 func main() {
 	// Phase 79.D: unified slog logging. Created before Setup — the shared
@@ -42,6 +47,10 @@ func main() {
 			// desktop's version probe keeps working across the rename.
 			fmt.Printf("ymux-server %s\n", core.Version)
 			return
+		case "mcp-code":
+			// Print a one-time code for the claude.ai authorize page (or, with
+			// --peer, a device token for a gateway). Talks to the local daemon.
+			os.Exit(runMCPCode(os.Args[2:], os.Stdout, os.Stderr))
 		case "openapi":
 			// Emit the generated OpenAPI spec to stdout and exit. The SDK
 			// pipeline (sdk-gen/) and its CI drift-guard use this — no running
@@ -338,9 +347,37 @@ func main() {
 	// overlap rule sees the sessions that survived a restart.
 	termSvc.StartScheduler(context.Background())
 
+	// Remote MCP gateway (DECISIONS 2026-12-20): off unless <data dir>/mcp.json
+	// turns it on. A bad file leaves everything off and says why.
+	var mcpSrv *mcp.Server
+	if mcfg, merr := mcp.LoadConfig(filepath.Join(*base, "mcp.json"), home); merr != nil {
+		logger.Error("mcp.json is invalid; MCP stays off", "err", merr)
+	} else if mcfg.Active() {
+		termSvc.SetCtl(term.CtlOptions{
+			AllowShellEscape: mcfg.AllowShellEscape,
+			AllowedRoots:     mcfg.AllowedRoots,
+			Route:            mcfg.PeerAPI,
+		})
+		switch {
+		case !mcfg.Enabled:
+			logger.Info("MCP peer API enabled", "route", "/api/v2/ctl/{tool}")
+		case chatAPI == nil:
+			logger.Error("MCP needs the paired-device store (chat.db); MCP stays off")
+		default:
+			m, err := mcp.New(mcfg, token, chatAPI, termSvc.CtlTools(), core.Version)
+			if err != nil {
+				logger.Error("MCP could not start", "err", err)
+			} else {
+				mcpSrv = m
+				logger.Info("MCP gateway enabled", "public_url", mcfg.Issuer(), "peers", len(mcfg.Peers),
+					"shell_escape", mcfg.AllowShellEscape)
+			}
+		}
+	}
+
 	srv := api.NewServer(token, *port, api.Deps{
 		Insights: svc, Chat: chatAPI, Files: filesSvc, Logs: logsSvc,
-		Workspace: wsSvc, Push: pushSrv, Term: termSvc,
+		Workspace: wsSvc, Push: pushSrv, Term: termSvc, MCP: mcpSrv,
 	})
 
 	go func() {

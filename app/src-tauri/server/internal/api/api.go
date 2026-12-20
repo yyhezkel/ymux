@@ -18,6 +18,7 @@ import (
 	"ymux-server/internal/insights"
 	"ymux-server/internal/logging"
 	"ymux-server/internal/logs"
+	"ymux-server/internal/mcp"
 	"ymux-server/internal/push"
 	"ymux-server/internal/term"
 	"ymux-server/internal/workspace"
@@ -36,6 +37,7 @@ type Deps struct {
 	Workspace *workspace.Service // nil if workspace disabled
 	Push      *push.Server       // nil if native push disabled
 	Term      *term.Service      // nil if the terminal API is disabled
+	MCP       *mcp.Server        // nil unless <data dir>/mcp.json enables the gateway
 }
 
 // Server wires the subsystems into one HTTP listener.
@@ -132,6 +134,11 @@ func (s *Server) Handler() http.Handler {
 	// raw, behind term.Service.gate (shared token or a shell:attach device).
 	if s.deps.Term != nil {
 		s.deps.Term.RegisterRoutes(mux)
+	}
+	// Remote MCP gateway (/mcp + OAuth): raw handlers, outside OpenAPI; mounted
+	// only when mcp.json enables it. nginx exposes just these exact paths.
+	if s.deps.MCP != nil {
+		s.deps.MCP.RegisterRoutes(mux)
 	}
 	return mux
 }

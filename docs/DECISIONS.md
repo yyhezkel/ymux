@@ -540,6 +540,16 @@ Deferred items out of the unified-logging overhaul (Phase 79) — each is a self
 
 ## Decided
 
+### 2026-12-20 — A remote MCP gateway in the Go daemon (supersedes the 2026-05-27 "MCP server in browser" deferral)
+- **Why (Yossi):** control Claude sessions on all his hosts from claude.ai, including Claude mobile voice mode, as a custom connector. One connector for every host, not one per server.
+- **What:** `ymux-server` serves `/mcp` (Streamable HTTP) plus an OAuth 2.1 server (RFC 9728/8414, stateless DCR, PKCE S256). One gateway on s5: claude.ai → Cloudflare (`mcp.ymux.dev`) → nginx, exact paths only → `127.0.0.1:7879` (the same pattern as ymux.dev). Other hosts stay on loopback and are reached over `ssh -W` through `POST /api/v2/ctl/{tool}`. The ymux-hub is not involved (it never proxies node data). Off unless `<data dir>/mcp.json` enables it.
+- **Tools (v1):** `list_hosts`, `list_sessions`, `read_screen`, `read_transcript`, `get_summary`, `open_session`, `send_prompt`, `list_gates`, `decide_gate` (allow and deny, `destructiveHint`). Grok is read-only (no ymux gate).
+- **Auth:** the authorize page takes a pairing one-shot from `ymux-server mcp-code` (192 bits, single use). Rejected: the 6-digit browser-pairing code (guessable), and request-and-approve (needs a desktop online; lets the internet pop approval cards). The connector device holds `shell:attach`, `hook:approve`, `hook:deny`; its long-term device token is discarded and MCP tokens are signed, short-lived, and re-checked against the device on every call, so revoking the device ends access at once. The owner token is never accepted on `/mcp`.
+- **Safety:** remote sessions are always policy `gate` with a 600 s gate wait (the 120 s default is unchanged). `send_prompt` needs a gated, idle, hook-routed claude with no pending gate. `/` always allowed; a leading `!` only with `allow_shell_escape` (Yossi chose true for s5; false when absent). `!` runs a shell command outside the gate, so with it on the connector token is shell access.
+- **Peers:** a per-peer device token with the three scopes is the documented default; an owner token stays possible.
+- **Known shortcuts (`// sabra:`):** refresh tokens slide without reuse detection; `ssh -W` has no supervisor (10 s negative cache); fixed 150 ms paste-to-Enter gap.
+- **Outcome:** daemon 2.24.0, branch `feature/remote-mcp`. Compiles-untested until CI; live proof needs claude.ai to connect once (DCR with `none` auth, callback host, protocol version, and custom connectors in voice mode are all unverified).
+
 ### 2026-12-10 — Phones get a hook push only for Gate/Block; setup-hooks never downgrades
 - **Why (Yossi):** approval prompts "every second", and "Update hooks" on s5 came back as old after the next connect.
 - **What 1:** the CLI forwards a pre-tool-use to ymux-server (phone push) only when the built-in policy says Gate or Block. Auto calls (most Bash / Write / Edit in `default` / `plan` mode) no longer push. Custom gate patterns are desktop-only and do not reach phones; accepted.
@@ -2050,6 +2060,7 @@ The first 5 MUST items from the competitive-scan triage, in one phase + build (a
 - **Context:** Original ask was to make winmux's MCP server reachable from the browser. Two options were on the table (auto-register winmux-mcp in claude config, OR remote bridge over SSH tunnel).
 - **Decision:** Deferred. Yossi is rebuilding MCP from scratch in a separate project; integration with winmux may happen later, but the existing local browser MCP work isn't being continued in winmux right now.
 - **Outcome:** No further work in this repo. Revisit if/when the external MCP project is ready to merge.
+- **Superseded 2026-12-20:** a remote MCP gateway now lives in the Go daemon (see the 2026-12-20 Decided entry). It does not depend on the external MCP project.
 
 ### 2026-05-27 — Updater HTTP via native client (v0.2.3, `4e38ad4`)
 - **Context:** v0.2.1/v0.2.2 updater shelled out to PowerShell for manifest fetch. AV / Constrained Language Mode on a corporate machine caused parser errors swallowing the request.

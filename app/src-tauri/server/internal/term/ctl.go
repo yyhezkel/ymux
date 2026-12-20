@@ -72,6 +72,9 @@ type CtlOptions struct {
 	// PasteDelay is the wait between the paste and Enter. 0 = 150 ms,
 	// negative = none (tests).
 	PasteDelay time.Duration
+	// Route turns on POST /api/v2/ctl/{tool}, so a gateway can call this host
+	// as a peer. The in-process tools (the gateway's own host) do not need it.
+	Route bool
 }
 
 // ctlState is the tools' configuration. on gates the HTTP route only; the
@@ -83,7 +86,7 @@ type ctlState struct {
 	pasteDelay time.Duration
 }
 
-// SetCtl configures the tools and turns the /api/v2/ctl route on. Without it
+// SetCtl configures the tools; o.Route turns the /api/v2/ctl route on. Without it
 // the route answers 404. Call once, before serving.
 func (s *Service) SetCtl(o CtlOptions) {
 	var roots []string
@@ -111,8 +114,8 @@ func (s *Service) SetCtl(o CtlOptions) {
 		delay = 0
 	}
 	s.ctl.allowShell, s.ctl.roots, s.ctl.pasteDelay = o.AllowShellEscape, roots, delay
-	s.ctl.on.Store(true)
-	logger.Info("ctl tools enabled", "roots", len(roots), "shell_escape", o.AllowShellEscape)
+	s.ctl.on.Store(o.Route)
+	logger.Info("ctl tools enabled", "roots", len(roots), "shell_escape", o.AllowShellEscape, "route", o.Route)
 }
 
 // ctlGate is the route's gate: 404 while the tools are off, else the normal

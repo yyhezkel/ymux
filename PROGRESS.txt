@@ -8284,3 +8284,8 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
 [2026-12-10] fix(sidebar): session rows land in and move into their pinned folder
   files: app/src-tauri/src/lib.rs, app/src/App.tsx, docs/vault/backend-core.md, docs/vault/frontend-shell.md
   result: compiles untested (CI-only builds); Rust unit tests added
+
+[2026-12-20] feat(server): remote MCP gateway (claude.ai custom connector) — daemon 2.24.0
+  files: server/internal/mcp/* (new), server/internal/core/ctl.go, server/internal/term/{ctl.go,ctl_test.go,history.go,schedroutes.go,service.go,hookreg.go,hookdispatch.go,recover.go}, server/internal/api/{api.go,mcp_test.go}, server/cmd/ymux-server/{main.go,mcpcode.go,mcpcode_test.go}, version bump (core.go, ymux-addons lib.rs, sdk), docs/vault/{server-go.md,crates.md,.vault-lock.json}, vault/device-scopes.md, docs/ymux-server/{API.md,DEPLOYMENT.md}, docs/DECISIONS.md, FOLLOWUPS.md
+  result: compiles untested (no Go on s5; CI-only builds). Server blobs NOT rebaked yet. Design + code drafted by a backend-architect subagent, applied by main.
+  next: push branch -> CI -> rebake -> DNS/nginx/mcp.json on s5 -> first claude.ai connect.

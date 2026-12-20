@@ -1,7 +1,7 @@
 ---
 vault: server-go
 covers:
-  - app/src-tauri/server/cmd/ymux-server/main.go
+  - app/src-tauri/server/cmd/ymux-server/*.go
   - app/src-tauri/server/internal/agent/*.go
   - app/src-tauri/server/internal/api/*.go
   - app/src-tauri/server/internal/auth/*.go
@@ -14,6 +14,7 @@ covers:
   - app/src-tauri/server/internal/insights/*.go
   - app/src-tauri/server/internal/logging/*.go
   - app/src-tauri/server/internal/logs/*.go
+  - app/src-tauri/server/internal/mcp/*.go
   - app/src-tauri/server/internal/push/*.go
   - app/src-tauri/server/internal/webpush/*.go
   - app/src-tauri/server/internal/term/*.go
@@ -74,8 +75,9 @@ dependency arrow points one way, so there is no cycle to break later.
 | `insights` | 2,653 | sampler, store, Docker, the hygiene reaper, and the two Phase-84 rollups |
 | `logging` | 599 | the unified `log/slog` handler |
 | `logs` | 475 | per-client log storage and the SSE tail |
+| `mcp` | 1,721 | 2.24.0: the remote MCP gateway — Streamable HTTP `/mcp`, the OAuth server in front of it, and ssh `-W` peers. Off unless `<data dir>/mcp.json` enables it |
 | `push` | 433 | self-hosted push over a long-lived WebSocket |
-| `term` | 4,240 | tmux sessions + a binary WebSocket carrying a real PTY (95), the embedded diagnostic page (97), hook routing for browser-created sessions (100), their feed, gate and events socket (101), the small verbs, notes and port detection (102), browser workspaces with the agent layout verbs (103), session history (104), serving the web bundle + the browser settings document (108), the PWA's files + Web Push notifications (114), hibernation of idle agents (2.22.0), and the scheduled prompts (2.23.0) |
+| `term` | 4,240 | tmux sessions + a binary WebSocket carrying a real PTY (95), the embedded diagnostic page (97), hook routing for browser-created sessions (100), their feed, gate and events socket (101), the small verbs, notes and port detection (102), browser workspaces with the agent layout verbs (103), session history (104), serving the web bundle + the browser settings document (108), the PWA's files + Web Push notifications (114), hibernation of idle agents (2.22.0), the scheduled prompts (2.23.0), and the agent-control tools behind the MCP gateway (2.24.0) |
 | `webpush` | 418 | Phase 114 (WEB-DESIGN E): Web Push to a browser's push service — RFC 8291 encryption, RFC 8292 VAPID, the subscriptions file. Stdlib only; the second OUTBOUND client |
 | `workspace` | 1,613 | the workspace pub/sub substrate and its WebSocket frame contract |
 
@@ -886,6 +888,70 @@ with the desktop off.
 - **Rule #1:** logs carry the schedule id, outcome, exit code, session and reason. Never
   the prompt, never the precheck argv.
 
+**`mcp/` + `term/ctl.go` + `core/ctl.go` (2.24.0) — the remote MCP gateway.** A claude.ai custom
+connector (including mobile voice) controls Claude sessions on every host. Decided 2026-12-20
+(DECISIONS). Off by default: with no `<data dir>/mcp.json` no route exists
+(`api/mcp_test.go`). The file is read at start; unknown keys are an error (a typo in
+`allow_shell_escape` must not mean false); a file, not a flag, because the installer rewrites the
+systemd unit. Shape: `enabled`, `public_url` (https origin, the ONLY source of issuer and
+resource URLs), `self`, `redirect_uris` (default claude.ai's callback), `allowed_roots`,
+`allow_shell_escape` (default false), `peer_api`, `epoch`, `peers[]`. `Config.Active()` =
+`enabled || peer_api`. `main.go` calls `SetCtl{Route: peer_api}` when active and `mcp.New` when
+`enabled` and chat (the device store) is up.
+- **Tools.** One implementation per tool, in `term/ctl.go`, as `core.CtlTool` values
+  (`Service.CtlTools()`): `list_sessions`, `read_screen`, `read_transcript`, `get_summary`,
+  `open_session`, `send_prompt`, `list_gates`, `decide_gate`; the gateway adds `list_hosts` and a
+  `host` argument. `core` holds the type so `mcp` never imports `term`. The gateway runs its own
+  host's tools in-process; for a peer it POSTs the arguments to `POST /api/v2/ctl/{tool}` (raw,
+  behind `gate`, 404 until `SetCtl{Route:true}`) and the peer enforces `tool.Scopes(args)`
+  itself (`ctlScopesOK`). A `*core.CtlError` is shown to the model (422 on the wire); any other
+  error is "internal error" in the answer and the log. `read_transcript` uses `readTurns`
+  (factored out of `handleTranscript`) and never falls back to "newest transcript on the box".
+- **Safety rules.** `open_session` goes through `openGated` (shared with the scheduler's
+  `startScheduledRun`): hook routing is checked BEFORE claude starts, policy is always gate, the
+  session carries a 600 s gate-wait floor (`hookEntry.gateWait`, applied by `gateTimeout` in
+  `hookdispatch.go`, kept as `YMUX_GATE_WAIT` in the tmux env so `RecoverHooks` restores it; the
+  global 120 s default is unchanged), cwd must be inside `allowed_roots`, name is `mcp-<8 hex>`.
+  `send_prompt` types only into a hook-routed, policy-gate session whose state is `done` (or
+  `needs-input` with no turn open) and that has no pending gate: one bracketed paste, 150 ms
+  (`// sabra:`), then Enter alone. ESC and other control bytes are refused, so text cannot close
+  its own paste. A hibernated session is woken and the caller is told to send again. A leading `/`
+  is always allowed; a leading `!` only with `allow_shell_escape`. Grok is read-only here (no ymux
+  gate). Rule #1: logs carry ids and counts, never text.
+- **Auth.** Only tokens signed by `mcp` reach `/mcp`; the shared owner token and other devices'
+  long-term tokens are refused. Tokens are stateless HMACs (`tokens.go`): key =
+  HMAC(owner token, "ymux-mcp-v1|epoch"), type-tagged payload, access 1 h, refresh 30 d sliding
+  (no reuse detection — `// sabra:`), auth code 60 s in memory and single use, client ids are the
+  signed registration itself (stateless DCR; redirect URIs must equal `redirect_uris`). Every
+  `/mcp` request re-reads the device (`Devices.ActiveDeviceScopes`), so revoking it in the device
+  list, or narrowing its scopes, applies on the next call. `tools/call` checks `tool.Scopes`:
+  `shell:attach` for everything, plus `hook:approve` / `hook:deny` for `decide_gate` by decision.
+- **The authorize page** (`oauth.go`) takes a pairing one-shot minted by `ymux-server mcp-code`
+  (the 48-hex `/api/pairing/issue` one-shot; NOT the 6-digit browser-pairing code, which is a
+  matching aid). `Devices.Redeem` creates the device; its long-term token is dropped, so the
+  device has no credential on `/api/v2`; `SetDeviceScopes(NormalizeScopes(shell:attach,
+  hook:approve, hook:deny))` overrides whatever the issuer wrote. Defences: double-submit CSRF
+  (`__Host-` cookie + HMAC field bound to client/redirect/challenge/state), `Sec-Fetch-Site`, CSP
+  `frame-ancestors 'none'` + `form-action`, 5 tries / 10 min / IP, a global lockout after 20
+  failures, constant-time compares for every new secret check.
+- **Peers.** `peers.go`: `ssh -W 127.0.0.1:<port> -- <target>` is the `DialContext` of an
+  `http.Transport` (no shell string, no managed child, keep-alive reuses one ssh;
+  `StrictHostKeyChecking=yes`, `BatchMode=yes`). The peer `token_file` (mode 0600) holds a device
+  token with the three scopes (`mcp-code --peer`); an owner token also works but is not the
+  documented default. A transport failure is remembered 10 s (`// sabra:`). Messages for 401/403,
+  404 and timeouts are written for the model. `list_sessions` and `list_gates` without `host` fan
+  out and keep partial results.
+- **Protocol.** POST `/mcp` answers plain JSON (no SSE; the daemon's WriteTimeout is 20 s, calls
+  stop at 15 s); GET/DELETE are 405; no batching; versions `2025-11-25`, `2025-06-18`,
+  `2025-03-26` are negotiated (claude.ai's choice is unverified). `guard` rejects a Host that is
+  not `public_url`'s and an Origin outside {public origin, callback origins}. 401 carries
+  `WWW-Authenticate: Bearer resource_metadata=…`. Port 7879 serves the whole API, so nginx must
+  expose only the exact paths in `DEPLOYMENT.md`.
+- Tests: `mcp/*_test.go` (fake devices, fake peer over httptest, PKCE RFC 7636 vector, CSRF,
+  lockout, owner token refused, `decide_gate` scope matrix), `term/ctl_test.go` (fake tmux),
+  `cmd/ymux-server/mcpcode_test.go`, `api/mcp_test.go`. `mcp-code`
+  (`cmd/ymux-server/mcpcode.go`) prints the one-shot; `--peer` prints a gateway device token.
+
 **`files/` — the Files API, and since Phase 116 (WEB-DESIGN F2) the browser's File
 Manager.** `LocalFiles` confines every path to one root (`resolve`: `..` collapsed against
 "/", symlinked ancestors re-checked). List / read / upload / download / delete were Phase
@@ -1011,6 +1077,8 @@ out of the server and fails CI if the committed SDKs moved.
 
 ## Invariants
 
+- **The MCP surface is off without `mcp.json`, and never accepts the owner token.** `api/mcp_test.go`
+  and `mcp/mcp_test.go` (`TestMCPAuthentication`) assert both.
 - **`core` imports no sibling. `api` is imported by nobody.** Both directions are the
   cycle fix; breaking either re-creates the flat-package problem. `auth` and `logging`
   are leaves too (neither imports a sibling), which is why `term` may import them

@@ -88,3 +88,22 @@ split 5m vs 1h because those are priced differently (1.25x vs 2x base input).
 `/api/pairing/*` — the desktop Monitor issues QR + device tokens. The legacy
 mobile Claude-chat HTTP surface (`/api/claude/*`, `/ws/claude/*`) was retired in
 Phase 77 → **410 Gone**; clients use `/api/v2/workspace/*`.
+
+## Remote MCP gateway (optional, off by default)
+
+Enabled only by `<data dir>/mcp.json` (see [DEPLOYMENT.md](DEPLOYMENT.md#remote-mcp-gateway-optional)).
+Served on the daemon port and exposed publicly only through a reverse proxy that allows
+exactly these paths. Not in the OpenAPI spec (raw handlers).
+
+| Route | What |
+|---|---|
+| `POST /mcp` | MCP Streamable HTTP, JSON-RPC 2.0, plain JSON replies (`initialize`, `ping`, `tools/list`, `tools/call`). `GET`/`DELETE` → 405. Bearer = an access token from `/oauth/token`; the shared token is refused. 401 carries `WWW-Authenticate: Bearer resource_metadata=…` |
+| `GET /.well-known/oauth-protected-resource[/mcp]` | RFC 9728 |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414 (PKCE S256, `none` client auth, `authorization_code` + `refresh_token`) |
+| `POST /oauth/register` | RFC 7591, stateless; only the configured callback URLs |
+| `GET`/`POST /oauth/authorize` | consent page; needs a one-shot from `ymux-server mcp-code` |
+| `POST /oauth/token` | code exchange (PKCE) and refresh |
+| `POST /api/v2/ctl/{tool}` | peer API (needs `peer_api`): one agent-control tool, body = its JSON arguments, answer `{"result":…}` or `{"error":…}` (422). Bearer: owner token, or a device with `shell:attach` (+ `hook:approve` / `hook:deny` for `decide_gate`) |
+
+Tools: `list_hosts`, `list_sessions`, `read_screen`, `read_transcript`, `get_summary`,
+`open_session`, `send_prompt`, `list_gates`, `decide_gate`. Each takes an optional `host`.

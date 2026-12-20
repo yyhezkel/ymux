@@ -64,7 +64,7 @@ func newCtlFix(t *testing.T, tmuxVersion string) *ctlFix {
 	s.home = t.TempDir()
 	s.claudeBin = "/usr/bin/claude"
 	f.root = t.TempDir()
-	s.SetCtl(CtlOptions{AllowedRoots: []string{f.root}, PasteDelay: -1})
+	s.SetCtl(CtlOptions{AllowedRoots: []string{f.root}, PasteDelay: -1, Route: true})
 	for _, tl := range s.CtlTools() {
 		f.tools[tl.Name] = tl
 	}
