@@ -1893,6 +1893,12 @@ const RPC_REPLY_FLOOR_SECS: u64 = 300;
 /// timeout answer always arrives before the CLI gives up.
 const RPC_REPLY_MARGIN_SECS: u64 = 30;
 
+/// The session's gate wait from `YMUX_GATE_WAIT` (whole seconds). Anything
+/// that is not a positive number is ignored.
+fn gate_wait_env(v: Option<&str>) -> Option<u64> {
+    v.and_then(|s| s.trim().parse::<u64>().ok()).filter(|&n| n > 0)
+}
+
 /// How long `rpc_via` waits for the reply line. A request that tells the
 /// desktop how long to wait (`wait_timeout_seconds` on a blocking
 /// `feed.push`, `timeout_ms` on the browser verbs) gets that wait plus
@@ -3282,10 +3288,13 @@ async fn real_main() -> ExitCode {
             let summary = derive_hook_summary(subcommand, &payload);
 
             // Honor `wait_timeout_seconds` from the agent's payload if present and sane.
-            // Default 120, clamped to [1, 600] to bound server-side resource holds.
+            // Else the session's own wait (`YMUX_GATE_WAIT`, set by the daemon
+            // on sessions opened through the remote MCP gateway), else 120.
+            // Clamped to [1, 600] to bound server-side resource holds.
             let timeout_secs = payload
                 .get("wait_timeout_seconds")
                 .and_then(|v| v.as_u64())
+                .or_else(|| gate_wait_env(std::env::var("YMUX_GATE_WAIT").ok().as_deref()))
                 .unwrap_or(120)
                 .clamp(1, 600);
             // Phase setup-hooks-fix v2: keep stderr clean. Claude Code's UI
@@ -3731,6 +3740,11 @@ mod rpc_reply_deadline_tests {
         assert_eq!(secs(json!({})), RPC_REPLY_FLOOR_SECS);
         assert_eq!(secs(json!({ "wait_timeout_seconds": 5 })), RPC_REPLY_FLOOR_SECS);
         assert_eq!(secs(json!({ "wait_timeout_seconds": 600 })), 630);
+        assert_eq!(gate_wait_env(Some("600")), Some(600));
+        assert_eq!(gate_wait_env(Some(" 600\n")), Some(600));
+        assert_eq!(gate_wait_env(Some("0")), None);
+        assert_eq!(gate_wait_env(Some("ten")), None);
+        assert_eq!(gate_wait_env(None), None);
         assert_eq!(secs(json!({ "timeout_ms": 10_000 })), RPC_REPLY_FLOOR_SECS);
         assert_eq!(secs(json!({ "timeout_ms": 900_001 })), 931);
         assert_eq!(secs(json!({ "timeout_ms": u64::MAX })), u64::MAX / 1000 + 1 + 30);

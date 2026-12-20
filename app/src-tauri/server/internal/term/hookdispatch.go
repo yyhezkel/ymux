@@ -298,10 +298,19 @@ func waitTimeout(secs *int64) time.Duration {
 func gateTimeout(secs *int64, floor time.Duration) time.Duration {
 	d := waitTimeout(secs)
 	if floor > d {
-		d = min(floor, 600*time.Second)
+		// The CLI that holds the hook stops reading after max(its own wait +
+		// 30 s, 300 s) (cli reply_deadline). A CLI that does not know
+		// YMUX_GATE_WAIT sends 120, so a raise past 270 s would outlive it and
+		// a late decide_gate would answer ok for a hook that already fell back.
+		// A CLI that reads YMUX_GATE_WAIT sends the full wait itself.
+		d = max(d, min(floor, cliSafeRaise))
 	}
 	return d
 }
+
+// cliSafeRaise is the longest wait the daemon may add on its own: the CLI's
+// 300 s reply floor minus its 30 s margin.
+const cliSafeRaise = 270 * time.Second
 
 // applyLocked folds one hook into the entry, mirroring the desktop's
 // feed.push arms subkind by subkind. Caller holds r.mu.
@@ -354,5 +363,8 @@ func (r *HookRegistry) applyLocked(e *hookEntry, subkind string, pl hookPayload,
 		e.run = agent.Run{Seq: e.run.Seq + 1}
 		e.brief.SessionEnded = true
 		e.brief.Seq++
+		e.started = false
+	case "session-start":
+		e.started = true
 	}
 }

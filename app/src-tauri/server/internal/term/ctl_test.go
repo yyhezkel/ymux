@@ -590,7 +590,7 @@ func TestGetSummaryJoinsBriefAndContext(t *testing.T) {
 }
 
 func TestGateTimeoutFloor(t *testing.T) {
-	n30, n900 := int64(30), int64(900)
+	n30, n600, n900 := int64(30), int64(600), int64(900)
 	cases := []struct {
 		secs  *int64
 		floor time.Duration
@@ -599,9 +599,10 @@ func TestGateTimeoutFloor(t *testing.T) {
 		{nil, 0, 120 * time.Second},
 		{&n30, 0, 30 * time.Second},
 		{&n900, 0, 600 * time.Second},
-		{nil, 600 * time.Second, 600 * time.Second},
-		{&n30, 600 * time.Second, 600 * time.Second},
-		{nil, 900 * time.Second, 600 * time.Second}, // never above the clamp
+		{nil, 600 * time.Second, 270 * time.Second},  // an old CLI: only what it still waits for
+		{&n30, 600 * time.Second, 270 * time.Second},
+		{&n600, 600 * time.Second, 600 * time.Second}, // a CLI that read YMUX_GATE_WAIT
+		{&n900, 900 * time.Second, 600 * time.Second}, // never above the clamp
 	}
 	for i, c := range cases {
 		if got := gateTimeout(c.secs, c.floor); got != c.want {
@@ -629,5 +630,31 @@ func TestRecoverKeepsGateWait(t *testing.T) {
 	e, ok := s.hooks.byName["mcp-1"]
 	if !ok || e.policy != policyGate || e.gateWait != 600*time.Second {
 		t.Errorf("recovered entry = %+v, ok=%v", e, ok)
+	}
+}
+
+func TestPromptRefusalStates(t *testing.T) {
+	g := func(st agent.State, started, turn bool) ctlHook {
+		return ctlHook{Policy: policyGate, State: st, Started: started, TurnInFlight: turn}
+	}
+	cases := []struct {
+		h       ctlHook
+		pending int
+		ok      bool
+	}{
+		{g(agent.StateDone, true, false), 0, true},
+		{g(agent.StateUnknown, true, false), 0, true},   // opened without a prompt
+		{g(agent.StateUnknown, false, false), 0, false}, // still booting / trust dialog
+		{g(agent.StateUnknown, true, true), 0, false},
+		{g(agent.StateDone, true, false), 1, false},
+		{ctlHook{Policy: policyNone, State: agent.StateDone}, 0, false},
+	}
+	for i, c := range cases {
+		if got := promptRefusal(c.h, true, c.pending) == ""; got != c.ok {
+			t.Errorf("case %d: allowed=%v, want %v (%q)", i, got, c.ok, promptRefusal(c.h, true, c.pending))
+		}
+	}
+	if promptRefusal(ctlHook{}, false, 0) == "" {
+		t.Error("an unrouted session was allowed")
 	}
 }

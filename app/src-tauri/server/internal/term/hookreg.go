@@ -73,6 +73,10 @@ type hookEntry struct {
 	// gateWait is the floor of this session's gate wait (0 = the CLI's own
 	// wait_timeout_seconds). Set for sessions opened by ctl open_session.
 	gateWait time.Duration
+	// started: a SessionStart hook arrived since the last session-end.
+	// Claude runs hooks only after the folder-trust dialog, so a started
+	// session with no turn yet is at its prompt (send_prompt may type).
+	started bool
 }
 
 // Hook policies (DECISIONS 2026-10-05). The desktop's auto is not offered:

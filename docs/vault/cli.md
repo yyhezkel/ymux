@@ -59,7 +59,9 @@ as `Main`. See `docs/AGENT-CHILDREN.md`.
 **Reply deadline (`reply_deadline`, main.rs).** `rpc_via` waits for the reply line under a
 `tokio::time::timeout`: 300 s (`RPC_REPLY_FLOOR_SECS`), or the wait the request carries
 (`wait_timeout_seconds`, or `timeout_ms` rounded up) plus 30 s when that is longer, so the
-desktop's own timeout answer always arrives first. On expiry the error is
+desktop's own timeout answer always arrives first. A blocking hook's `wait_timeout_seconds` is the payload's, else
+`YMUX_GATE_WAIT` (`gate_wait_env`; the daemon sets it on sessions opened through the remote MCP
+gateway, 600), else 120, clamped to 1-600. On expiry the error is
 `no reply from the ymux app within <n>s`. It starts with neither `connect ` nor `rpc error`.
 The handshake keeps its own 10 s reads. `wait` polls with short calls, so one poll against a
 silent desktop can outlast `--timeout` by up to this deadline.

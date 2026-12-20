@@ -356,6 +356,7 @@ type ctlHook struct {
 	Brief        *agent.Brief
 	Hibernated   bool
 	TurnInFlight bool
+	Started      bool
 }
 
 // ctlHookLocked copies an entry. Caller holds r.mu. A hibernated session
@@ -364,7 +365,7 @@ func ctlHookLocked(e *hookEntry) ctlHook {
 	h := ctlHook{
 		PaneID: e.paneID, Policy: e.policy, State: e.run.CurrentState(),
 		SessionID: e.run.SessionID, Hibernated: e.hib != nil,
-		TurnInFlight: !e.run.TurnStartedAt.IsZero(),
+		TurnInFlight: !e.run.TurnStartedAt.IsZero(), Started: e.started,
 	}
 	h.StateSince = e.run.Event(e.paneID).StateSince
 	if e.hib != nil || e.hibBusy {
@@ -428,6 +429,10 @@ func promptRefusal(h ctlHook, known bool, pending int) string {
 		return ""
 	case h.State == agent.StateNeedsInput && !h.TurnInFlight:
 		return ""
+	case h.State == agent.StateUnknown && h.Started && !h.TurnInFlight:
+		return "" // opened without a prompt: claude is at its first prompt
+	case h.State == agent.StateUnknown:
+		return "agent state is unknown: claude has not started yet (no SessionStart hook); try again in a few seconds"
 	default:
 		return "agent state is " + string(h.State) + ", not idle"
 	}

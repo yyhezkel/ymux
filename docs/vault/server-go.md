@@ -909,11 +909,16 @@ resource URLs), `self`, `redirect_uris` (default claude.ai's callback), `allowed
   (factored out of `handleTranscript`) and never falls back to "newest transcript on the box".
 - **Safety rules.** `open_session` goes through `openGated` (shared with the scheduler's
   `startScheduledRun`): hook routing is checked BEFORE claude starts, policy is always gate, the
-  session carries a 600 s gate-wait floor (`hookEntry.gateWait`, applied by `gateTimeout` in
-  `hookdispatch.go`, kept as `YMUX_GATE_WAIT` in the tmux env so `RecoverHooks` restores it; the
-  global 120 s default is unchanged), cwd must be inside `allowed_roots`, name is `mcp-<8 hex>`.
-  `send_prompt` types only into a hook-routed, policy-gate session whose state is `done` (or
-  `needs-input` with no turn open) and that has no pending gate: one bracketed paste, 150 ms
+  session carries a 600 s gate wait (`hookEntry.gateWait`, kept as `YMUX_GATE_WAIT` in the tmux
+  env so `RecoverHooks` restores it; the global 120 s default is unchanged). The CLI (2.24.0+)
+  reads `YMUX_GATE_WAIT` and asks for the full wait itself; `gateTimeout` raises an older CLI's
+  request only to 270 s (`cliSafeRaise`), because that CLI stops reading after 300 s and a later
+  decide would answer ok for a hook that already fell back, cwd must be inside `allowed_roots`, name is `mcp-<8 hex>`.
+  `send_prompt` types only into a hook-routed, policy-gate session whose state is `done`,
+  `needs-input` with no turn open, or `unknown` after a SessionStart hook with no turn yet
+  (`hookEntry.started`; claude runs hooks only after the folder-trust dialog), and that has no
+  pending gate. Sessions the desktop opened route their hooks to the desktop, not the daemon, so
+  here they are read-only (list, screen, transcript). Typing: one bracketed paste, 150 ms
   (`// sabra:`), then Enter alone. ESC and other control bytes are refused, so text cannot close
   its own paste. A hibernated session is woken and the caller is told to send again. A leading `/`
   is always allowed; a leading `!` only with `allow_shell_escape`. Grok is read-only here (no ymux
