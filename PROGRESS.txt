@@ -8289,3 +8289,7 @@ NOTES: split Hebrew char across SSH chunks no longer becomes U+FFFD when smart_b
   files: server/internal/mcp/* (new), server/internal/core/ctl.go, server/internal/term/{ctl.go,ctl_test.go,history.go,schedroutes.go,service.go,hookreg.go,hookdispatch.go,recover.go}, server/internal/api/{api.go,mcp_test.go}, server/cmd/ymux-server/{main.go,mcpcode.go,mcpcode_test.go}, version bump (core.go, ymux-addons lib.rs, sdk), docs/vault/{server-go.md,crates.md,.vault-lock.json}, vault/device-scopes.md, docs/ymux-server/{API.md,DEPLOYMENT.md}, docs/DECISIONS.md, FOLLOWUPS.md
   result: compiles untested (no Go on s5; CI-only builds). Server blobs NOT rebaked yet. Design + code drafted by a backend-architect subagent, applied by main.
   next: push branch -> CI -> rebake -> DNS/nginx/mcp.json on s5 -> first claude.ai connect.
+
+[2026-12-21] deploy(s5): remote MCP gateway live on the host, not public yet
+  files: ~/.ymux/bin/ymux-server (2.24.0, backup .2.23.0.bak), ~/.ymux/server/mcp.json, nginx sites ymux-mcp + conf.d/ymux-mcp-zones.conf + snippets/ymux-mcp-proxy.conf
+  result: CI green (run 50700545161, 1dc02e7). Verified on s5 over loopback: OAuth flow, tools/list, list_hosts, list_sessions, list_gates. NOT verified: open_session, send_prompt, decide_gate, the Cloudflare path, claude.ai, voice mode. Blocked on the mcp.ymux.dev DNS record.
