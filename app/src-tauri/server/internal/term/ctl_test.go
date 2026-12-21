@@ -329,7 +329,7 @@ func TestSendPromptRules(t *testing.T) {
 	// Text rules (state is idle now).
 	for text, sub := range map[string]string{
 		"a\x1bb": "control", "bell\x07": "control", "\u0085": "control", "": "empty",
-		"\xff": "UTF-8", strings.Repeat("a", ctlPromptMax+1): "longer", "!ls": "shell escape",
+		strings.Repeat("a", ctlPromptMax+1): "longer", "!ls": "shell escape",
 	} {
 		if err := send(text); !ctlErrHas(err, sub) {
 			t.Errorf("send(%q) → %v, want %q", text, err, sub)
@@ -337,6 +337,11 @@ func TestSendPromptRules(t *testing.T) {
 	}
 	if len(f.sends()) != 0 {
 		t.Fatalf("a refused prompt reached tmux: %v", f.sends())
+	}
+	// Invalid UTF-8 cannot arrive through JSON (it decodes to U+FFFD), so it
+	// is checked on ctlText itself.
+	if _, err := ctlText("\xff", ctlPromptMax); !ctlErrHas(err, "UTF-8") {
+		t.Errorf("ctlText(\\xff) → %v", err)
 	}
 
 	// A pending gate blocks the prompt: typed text could answer the dialog.
@@ -590,11 +595,11 @@ func TestGetSummaryJoinsBriefAndContext(t *testing.T) {
 	name := f.open(t, "")
 	f.s.hooks.mu.Lock()
 	e := f.s.hooks.byName[name]
-	e.run.SessionID = "sid"
+	e.run.SessionID = "0f8e2a10-1b2c-4d3e-8f90-123456789abc"
 	e.brief.Brief = &agent.Brief{Task: ptr("Fix the bug"), Status: agent.BriefWorking}
 	f.s.hooks.mu.Unlock()
 	f.s.hooks.context.mu.Lock()
-	f.s.hooks.context.sessions["sid"] = &SessionContext{SessionID: "sid", Goal: ptr("ship it")}
+	f.s.hooks.context.sessions["0f8e2a10-1b2c-4d3e-8f90-123456789abc"] = &SessionContext{SessionID: "0f8e2a10-1b2c-4d3e-8f90-123456789abc", Goal: ptr("ship it")}
 	f.s.hooks.context.mu.Unlock()
 	res, err := f.run("get_summary", map[string]any{"session": name})
 	if err != nil {

@@ -325,9 +325,6 @@ func ctlText(s string, limit int) (string, error) {
 	if len(s) > limit {
 		return "", core.CtlErrorf("text is longer than %d bytes", limit)
 	}
-	if strings.TrimSpace(s) == "" {
-		return "", core.CtlErrorf("text is empty")
-	}
 	for _, r := range s {
 		if r == '\n' || r == '\t' {
 			continue
@@ -335,6 +332,9 @@ func ctlText(s string, limit int) (string, error) {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
 			return "", core.CtlErrorf("text contains a control character")
 		}
+	}
+	if strings.TrimSpace(s) == "" { // after the control check: TrimSpace eats U+0085
+		return "", core.CtlErrorf("text is empty")
 	}
 	return s, nil
 }
