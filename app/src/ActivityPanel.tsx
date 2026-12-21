@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Match, Show, Switch, type JSX } from "solid-js";
 import { t } from "./i18n";
 import { IconBell, IconBot, IconTerminal, type IconComponent } from "./icons";
 import { PanelSurface } from "./PanelSurface";
@@ -11,11 +11,8 @@ import type { ActivityTab, Surface } from "./panels";
 // drawer → float → fullscreen lifecycle (PanelSurface).
 //
 // This file is chrome only: the tab strip, which body shows, and the
-// combined badge's per-tab numbers. Every body and every action stays where
-// it lived before — App passes the Notifications and Queue bodies as thunks,
-// and the Sessions tab only hands App a host element that the always-mounted
-// SessionsOverviewWindow portals into (its list, selection and running
-// summarize must survive a tab switch and a surface change).
+// combined badge's per-tab numbers. App passes the Notifications and Queue
+// bodies as thunks. The Sessions tab only says the list is the side column.
 
 export interface ActivityCounts {
   /** Unread notifications. */
@@ -39,9 +36,6 @@ interface Props {
   notificationActions: () => JSX.Element;
   notificationsBody: () => JSX.Element;
   queueBody: () => JSX.Element;
-  /** Called with the Sessions tab's body element on mount and `null` on
-   *  unmount (with the element, so a late cleanup cannot clear a newer host). */
-  onSessionsHost: (el: HTMLElement | null, prev?: HTMLElement) => void;
 }
 
 const TABS: { id: ActivityTab; label: string; icon: IconComponent }[] = [
@@ -49,14 +43,6 @@ const TABS: { id: ActivityTab; label: string; icon: IconComponent }[] = [
   { id: "queue", label: "activity.tab.queue", icon: IconBot },
   { id: "sessions", label: "activity.tab.sessions", icon: IconTerminal },
 ];
-
-/** The element SessionsOverviewWindow portals into. */
-function SessionsHost(p: { onHost: Props["onSessionsHost"] }) {
-  let el!: HTMLDivElement;
-  onMount(() => p.onHost(el));
-  onCleanup(() => p.onHost(null, el));
-  return <div class="activity-sessions-host" ref={el} />;
-}
 
 export function ActivityPanel(p: Props) {
   return (
@@ -107,7 +93,7 @@ export function ActivityPanel(p: Props) {
               <div class="queue-body">{p.queueBody()}</div>
             </Match>
             <Match when={p.tab === "sessions"}>
-              <SessionsHost onHost={p.onSessionsHost} />
+              <p class="activity-sessions-hint">{t("activity.sessions.columnHint")}</p>
             </Match>
           </Switch>
         </>

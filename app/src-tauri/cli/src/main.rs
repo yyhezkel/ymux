@@ -501,6 +501,251 @@ async fn schedule_call(port: u16, op: &ScheduleOp) -> Result<Value, String> {
     }
 }
 
+/// The daemon rejects a cmd arg over 4096 bytes. Stay under that.
+const SESSION_PROMPT_MAX_CHARS: usize = 4000;
+
+/// Chief text. One `claude` argument. Never a shell string.
+const CHIEF_PROTOCOL: &str = include_str!("chief_protocol.txt");
+
+/// `hooks` is not true → delete, but only when `name` is a URL token.
+fn ungated_should_delete(hooks: Option<bool>, name: &str) -> bool {
+    hooks != Some(true) && valid_schedule_id(name)
+}
+
+fn validate_session_name(name: Option<&str>) -> Result<(), String> {
+    match name {
+        None => Ok(()),
+        Some(n) if valid_schedule_id(n) => Ok(()),
+        Some(n) => Err(format!("invalid session name: {n:?}")),
+    }
+}
+
+fn validate_session_prompt(prompt: &str) -> Result<(), String> {
+    if prompt.starts_with('-') {
+        return Err("prompt must not start with '-'".to_string());
+    }
+    if prompt.contains('\0') {
+        return Err("prompt contains NUL".to_string());
+    }
+    if prompt.chars().count() > SESSION_PROMPT_MAX_CHARS {
+        return Err(format!(
+            "prompt is longer than {SESSION_PROMPT_MAX_CHARS} characters"
+        ));
+    }
+    Ok(())
+}
+
+/// Policy is always `gate`. `workspace_id` stays absent.
+fn session_open_body(cwd: &str, name: Option<&str>, bin: &str, prompt: &str) -> Value {
+    let mut body = json!({
+        "cwd": cwd,
+        "policy": "gate",
+        "cmd": [bin, prompt],
+    });
+    if let Some(n) = name {
+        body["name"] = json!(n);
+    }
+    body
+}
+
+fn expand_home(cwd: &str) -> Result<std::path::PathBuf, String> {
+    if cwd == "~" || cwd.starts_with("~/") {
+        let home = std::env::var("HOME").map_err(|_| "HOME is unset".to_string())?;
+        let rest = cwd.trim_start_matches('~').trim_start_matches('/');
+        return Ok(std::path::Path::new(&home).join(rest));
+    }
+    Ok(std::path::PathBuf::from(cwd))
+}
+
+/// A relative cwd resolves against this process. The result must exist.
+fn resolve_session_cwd(cwd: &str) -> Result<String, String> {
+    if cwd.is_empty() {
+        return Err("cwd is empty".to_string());
+    }
+    let path = expand_home(cwd)?;
+    let abs = if path.is_absolute() {
+        path
+    } else {
+        let base = std::env::current_dir().map_err(|e| format!("current directory: {e}"))?;
+        base.join(path)
+    };
+    if !abs.is_absolute() {
+        return Err(format!("cwd is not absolute: {}", abs.display()));
+    }
+    if !abs.is_dir() {
+        return Err(format!("cwd is not a directory: {}", abs.display()));
+    }
+    Ok(abs.to_string_lossy().into_owned())
+}
+
+/// Home bin wins. A `command -v` hit must be an absolute path.
+fn select_grok_bin<'a>(
+    home_bin_exists: bool,
+    which_result: Option<&'a str>,
+) -> Result<GrokBin<'a>, &'static str> {
+    if home_bin_exists {
+        return Ok(GrokBin::Home);
+    }
+    let Some(raw) = which_result else {
+        return Err("grok is not installed");
+    };
+    let path = raw.trim();
+    if path.starts_with('/') && !path.contains('\0') && !path.contains('\n') {
+        return Ok(GrokBin::Which(path));
+    }
+    Err("grok is not installed")
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum GrokBin<'a> {
+    Home,
+    Which(&'a str),
+}
+
+fn grok_home_bin() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    let path = std::path::PathBuf::from(home)
+        .join(".grok")
+        .join("bin")
+        .join("grok");
+    if path.is_file() && path.is_absolute() {
+        Some(path)
+    } else {
+        None
+    }
+}
+
+/// `command -v grok` via argv. `command` is a shell builtin, so a failed
+/// exec falls back to a PATH walk. No shell string.
+fn which_grok() -> Option<String> {
+    if let Some(found) = command_v_grok() {
+        if select_grok_bin(false, Some(&found)).is_ok() {
+            return Some(found);
+        }
+    }
+    grok_from_path()
+}
+
+fn command_v_grok() -> Option<String> {
+    let out = std::process::Command::new("command")
+        .args(["-v", "grok"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
+}
+
+fn grok_from_path() -> Option<String> {
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join("grok");
+        if candidate.is_file() && candidate.is_absolute() {
+            return Some(candidate.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
+fn resolve_grok_bin() -> Result<String, String> {
+    let home = grok_home_bin();
+    let which = if home.is_some() { None } else { which_grok() };
+    match select_grok_bin(home.is_some(), which.as_deref())? {
+        GrokBin::Home => match home {
+            Some(path) => Ok(path.to_string_lossy().into_owned()),
+            None => Err("grok is not installed".to_string()),
+        },
+        GrokBin::Which(path) => Ok(path.to_string()),
+    }
+}
+
+fn session_cmd_bin(agent: SessionAgent) -> Result<String, String> {
+    match agent {
+        SessionAgent::Claude => Ok("claude".to_string()),
+        SessionAgent::Grok => resolve_grok_bin(),
+    }
+}
+
+async fn finish_session_open(port: u16, resp: &Value) -> Result<String, String> {
+    let hooks = resp.get("hooks").and_then(|v| v.as_bool());
+    let name = resp.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    if ungated_should_delete(hooks, name) {
+        let path = format!("/api/v2/term/sessions/{name}");
+        if let Err(e) = server_request(port, "DELETE", &path, None).await {
+            return Err(format!("session has no hook routing ({e})"));
+        }
+    }
+    if hooks != Some(true) {
+        return Err("session has no hook routing".to_string());
+    }
+    if name.is_empty() || name.contains('\n') || name.contains('\0') {
+        return Err("ymux-server: response has no session name".to_string());
+    }
+    Ok(name.to_string())
+}
+
+async fn session_open_call(
+    port: u16,
+    cwd: &str,
+    name: &Option<String>,
+    agent: SessionAgent,
+    prompt: &str,
+) -> Result<String, String> {
+    validate_session_name(name.as_deref())?;
+    validate_session_prompt(prompt)?;
+    let cwd = resolve_session_cwd(cwd)?;
+    let bin = session_cmd_bin(agent)?;
+    let body = session_open_body(&cwd, name.as_deref(), &bin, prompt);
+    let resp = server_request(port, "POST", "/api/v2/term/sessions", Some(&body)).await?;
+    finish_session_open(port, &resp).await
+}
+
+/// Blocks this thread on purpose: the TUI owns the terminal until claude exits.
+fn run_session_chief() -> ExitCode {
+    let started = std::process::Command::new("claude")
+        .arg(CHIEF_PROTOCOL)
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .status();
+    match started {
+        Ok(status) => match status.code() {
+            Some(code) => ExitCode::from(code as u8),
+            None => ExitCode::from(1),
+        },
+        Err(e) => {
+            eprintln!("error: cannot start claude: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+async fn run_session(port: u16, op: &SessionOp, quiet: bool) -> ExitCode {
+    match op {
+        SessionOp::Chief => run_session_chief(),
+        SessionOp::Open {
+            cwd,
+            name,
+            agent,
+            prompt,
+        } => match session_open_call(port, cwd, name, *agent, prompt).await {
+            Ok(session_name) => {
+                if !quiet {
+                    println!("{session_name}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            }
+        },
+    }
+}
+
 /// One request to the local ymux-server with its own token. HTTP/1.0 keeps
 /// the answer unchunked and closes the socket at its end, so a plain read to
 /// EOF is the whole response. No new dependency. The token is never logged
@@ -647,6 +892,32 @@ enum ScheduleOp {
     History { id: String },
 }
 
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum SessionAgent {
+    Claude,
+    Grok,
+}
+
+#[derive(Subcommand, Debug)]
+enum SessionOp {
+    /// Open a gated session: one agent and one prompt. Prints the session name.
+    Open {
+        /// Working directory on the host. A relative path resolves here.
+        #[arg(long)]
+        cwd: String,
+        /// Session name: letters, digits, `_` and `-`, 1 to 64 characters.
+        #[arg(long)]
+        name: Option<String>,
+        /// Agent. `claude` or `grok`. Follows `--`.
+        #[arg(value_enum)]
+        agent: SessionAgent,
+        /// Prompt. One argument. Must not start with `-`.
+        prompt: String,
+    },
+    /// Start the interactive chief pane. Does not call the daemon.
+    Chief,
+}
+
 #[derive(Subcommand, Debug)]
 enum Cmd {
     ListWorkspaces,
@@ -778,6 +1049,17 @@ enum Cmd {
         port: u16,
         #[command(subcommand)]
         op: ScheduleOp,
+    },
+    /// A gated agent session on the host daemon, or the chief pane.
+    /// Run it on the host. It does not talk to the desktop.
+    Session {
+        /// The local ymux-server port: the daemon's `--port`. The daemon
+        /// writes its port nowhere, so set this when it is not 7879.
+        #[arg(long, global = true, default_value_t = DEFAULT_SERVER_PORT,
+              value_parser = clap::value_parser!(u16).range(1..))]
+        port: u16,
+        #[command(subcommand)]
+        op: SessionOp,
     },
     Notify {
         #[arg(long)]
@@ -2382,6 +2664,7 @@ async fn real_main() -> ExitCode {
             .await
         }
         Cmd::Schedule { port, op } => schedule_call(*port, op).await,
+        Cmd::Session { port, op } => return run_session(*port, op, cli.quiet).await,
         Cmd::Notify {
             title,
             body,
@@ -3839,6 +4122,119 @@ mod wait_read_worktree_tests {
         let err = parse_http_response(b"HTTP/1.0 404 Not Found\r\n\r\nno such schedule\n");
         assert_eq!(err, Err("ymux-server 404: no such schedule".to_string()));
         assert!(parse_http_response(b"garbage").is_err());
+    }
+
+    #[test]
+    fn session_verbs_parse() {
+        let c = Cli::try_parse_from([
+            "ymux", "session", "open", "--cwd", "/tmp", "--", "claude", "hello",
+        ]);
+        assert!(matches!(
+            c.map(|c| c.command),
+            Ok(Cmd::Session {
+                port: 7879,
+                op: SessionOp::Open {
+                    cwd,
+                    name: None,
+                    agent: SessionAgent::Claude,
+                    prompt,
+                },
+            }) if cwd == "/tmp" && prompt == "hello"
+        ));
+        assert!(Cli::try_parse_from(["ymux", "session", "chief"]).is_ok());
+        assert!(Cli::try_parse_from([
+            "ymux", "session", "open", "--cwd", "/tmp", "--", "claude",
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from([
+            "ymux", "session", "open", "--cwd", "/tmp", "--", "codex", "hello",
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from([
+            "ymux", "session", "open", "--port", "0", "--cwd", "/tmp", "--", "claude", "hello",
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from([
+            "ymux", "session", "open", "--cwd", "/tmp", "--", "claude", "hello", "extra",
+        ])
+        .is_err());
+        let c = Cli::try_parse_from([
+            "ymux", "session", "--port", "7880", "open", "--cwd", "/tmp", "--", "grok", "hi",
+        ]);
+        assert!(matches!(
+            c.map(|c| c.command),
+            Ok(Cmd::Session {
+                port: 7880,
+                op: SessionOp::Open {
+                    agent: SessionAgent::Grok,
+                    ..
+                },
+            })
+        ));
+        let c = Cli::try_parse_from([
+            "ymux", "session", "open", "--cwd", "/tmp", "--port", "7881", "--", "claude", "hi",
+        ]);
+        assert!(matches!(c.map(|c| c.command), Ok(Cmd::Session { port: 7881, .. })));
+    }
+
+    #[test]
+    fn session_open_body_is_gated() {
+        let body = session_open_body("/tmp", None, "claude", "hello");
+        assert_eq!(body["policy"].as_str(), Some("gate"));
+        assert!(body.get("workspace_id").is_none());
+        assert!(body.get("name").is_none());
+        let cmd = body["cmd"].as_array().expect("cmd");
+        assert_eq!(cmd.len(), 2);
+        assert!(cmd.iter().all(|v| v.as_str().is_some()));
+        assert_eq!(cmd[0].as_str(), Some("claude"));
+        assert_eq!(cmd[1].as_str(), Some("hello"));
+        let named = session_open_body("/abs", Some("job_1"), "/usr/bin/grok", "p");
+        assert_eq!(named["name"].as_str(), Some("job_1"));
+        assert!(named.get("workspace_id").is_none());
+        assert_eq!(named["cmd"].as_array().expect("cmd").len(), 2);
+    }
+
+    #[test]
+    fn ungated_session_deletes_only_a_safe_name() {
+        assert!(ungated_should_delete(Some(false), "ymux-abc"));
+        assert!(ungated_should_delete(None, "Ymux_1"));
+        assert!(!ungated_should_delete(Some(true), "ymux-abc"));
+        assert!(!ungated_should_delete(Some(false), "../x"));
+        assert!(!ungated_should_delete(Some(false), ""));
+        assert!(!ungated_should_delete(Some(false), "has space"));
+        assert!(!ungated_should_delete(Some(false), &"a".repeat(65)));
+    }
+
+    #[test]
+    fn grok_path_prefers_home_bin() {
+        assert_eq!(select_grok_bin(true, None), Ok(GrokBin::Home));
+        assert_eq!(
+            select_grok_bin(true, Some("/usr/bin/grok")),
+            Ok(GrokBin::Home)
+        );
+        assert_eq!(
+            select_grok_bin(false, Some("/usr/bin/grok\n")),
+            Ok(GrokBin::Which("/usr/bin/grok"))
+        );
+        assert_eq!(
+            select_grok_bin(false, Some("grok")),
+            Err("grok is not installed")
+        );
+        assert_eq!(select_grok_bin(false, None), Err("grok is not installed"));
+        assert_eq!(select_grok_bin(false, Some("")), Err("grok is not installed"));
+    }
+
+    #[test]
+    fn session_name_and_prompt_are_checked_before_http() {
+        assert!(validate_session_name(None).is_ok());
+        assert!(validate_session_name(Some("Abc_12-x")).is_ok());
+        assert!(validate_session_name(Some("../x")).is_err());
+        assert!(validate_session_name(Some("")).is_err());
+        assert!(validate_session_prompt("hello").is_ok());
+        assert!(validate_session_prompt("-rf").is_err());
+        assert!(validate_session_prompt("a\0b").is_err());
+        assert!(validate_session_prompt(&"x".repeat(SESSION_PROMPT_MAX_CHARS)).is_ok());
+        assert!(validate_session_prompt(&"x".repeat(SESSION_PROMPT_MAX_CHARS + 1)).is_err());
     }
 }
 

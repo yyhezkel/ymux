@@ -301,8 +301,9 @@ a wide argument list because every connection mode funnels through it: `persiste
   spawns `web_addon::spawn_auto_update` (Phase 112): a host that has the `ymux-web`
   add-on is brought to this desktop's frontend in the background. `setup()` calls
   `web_addon::init` to read the embedded frontend once. (`invoke_handler` also registers
-  `pairing::mobile_pairing_set_shell`, Phase 113, and `pr_status::diff_pane_pr_status`, the
-  Diff pane PR card; see `backend-panes.md`.)
+  `pairing::mobile_pairing_set_shell`, Phase 113, `pr_status::diff_pane_pr_status`, the
+  Diff pane PR card, and `provisioning::agents_status` plus
+  `provisioning::agents_install_missing`; see `backend-panes.md` and `backend-remote.md`.)
 - `emit_data` ([emit_data@lib.rs:2719](../../app/src-tauri/src/lib.rs)) is UTF-8 **boundary-safe** —
   it buffers a partial multibyte sequence rather than emitting a broken string, and it
   decodes BEFORE the OSC parser and the bidi filter (both see whole chars). Do not

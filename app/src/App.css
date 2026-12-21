@@ -609,11 +609,32 @@ body {
 
 /* ─── Layout / splits / panes ─── */
 
+.layout-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
 .layout-root {
   flex: 1;
+  min-width: 0;
   display: flex;
   position: relative;
   overflow: hidden;
+}
+.sessions-column {
+  flex: 0 0 25%;
+  min-width: 240px;
+  min-height: 0;
+  overflow: auto;
+  border-inline-start: 1px solid var(--w-border);
+  display: flex;
+  flex-direction: column;
+}
+.sessions-column > div {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 /* Phase 62.B (item H): workspace color = OUTER frame wrapping all panes.
    Nests visually outside the per-pane borders (bigger radius), and sets
@@ -2043,6 +2064,12 @@ button.big { padding: 10px 24px; font-size: var(--w-fs-xl); }
 
 /* ── Activity panel: Notifications / Queue / Sessions tabs ──────────────── */
 .activity-body { display: flex; flex-direction: column; }
+.activity-sessions-hint {
+  margin: 0;
+  padding: 16px;
+  color: var(--w-text-dim);
+  font-size: var(--w-fs-sm);
+}
 .activity-tabs {
   display: flex;
   gap: 4px;
@@ -7567,19 +7594,10 @@ body.ymux-dragging .pane-conn {
 
 
 /* ── Phase 90: active-sessions overview ─────────────────────────────────────
-   A plain .modal that fills the viewport. The table is .ins-an-table (the
+   The list lives in .sessions-column. The table is .ins-an-table (the
    Monitor's) with a group heading row per directory; the body scrolls, the
-   header stays. Status pills use the same hues the agent light does. */
-/* Since 2026-12-08 it lives in the Activity panel's Sessions tab: the
-   window portals into .activity-sessions-host (Solid's Portal adds one
-   wrapper div, hence the `> div`). */
-.activity-sessions-host,
-.activity-sessions-host > div {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
+   header stays. Status pills use the same hues the agent light does.
+   Solid's Portal adds one wrapper div inside the column. */
 .sessions-overview {
   flex: 1 1 auto;
   min-height: 0;
